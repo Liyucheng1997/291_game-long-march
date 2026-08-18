@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>长征 · 一个小兵的日记</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:"Noto Serif SC","Songti SC","SimSun",serif;color:#eee;user-select:none}
+  canvas{display:block}
+  #hud{position:fixed;inset:0;pointer-events:none;display:none}
+  #hud.on{display:block}
+  .box{background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.15);padding:6px 10px;border-radius:4px;backdrop-filter:blur(2px)}
+  #chap{position:absolute;left:16px;top:14px;font-size:15px;letter-spacing:1px}
+  #chap b{color:#e8b04a}
+  #obj{position:absolute;left:50%;top:14px;transform:translateX(-50%);text-align:center;font-size:15px;min-width:260px}
+  #obj small{display:block;color:#bbb;font-size:12px;margin-top:2px}
+  #arrow{position:absolute;left:50%;top:64px;transform:translateX(-50%);width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-bottom:18px solid #e8b04a;transform-origin:50% 70%}
+  #bars{position:absolute;left:16px;bottom:16px;width:220px}
+  .bar{margin-top:6px;font-size:12px}
+  .bar .l{display:flex;justify-content:space-between;color:#ddd;margin-bottom:2px}
+  .bar .t{height:8px;background:rgba(255,255,255,.12);border-radius:3px;overflow:hidden}
+  .bar .f{height:100%;width:100%;transition:width .15s}
+  #hp .f{background:#c9302c}#st .f{background:#e8b04a}#wm .f{background:#5ab0e8}#fd .f{background:#7cb342}
+  #ammo{position:absolute;right:16px;bottom:16px;font-size:18px;text-align:right}
+  #ammo small{display:block;font-size:11px;color:#bbb}
+  #msg{position:absolute;left:50%;bottom:110px;transform:translateX(-50%);text-align:center;font-size:18px;color:#fff;text-shadow:0 1px 4px #000;max-width:70vw;transition:opacity .4s}
+  #tips{position:absolute;right:16px;top:14px;font-size:12px;color:#ccc;line-height:1.7}
+  #cross{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border:1px solid rgba(255,255,255,.7);border-radius:50%}
+  #dmg{position:absolute;inset:0;box-shadow:inset 0 0 120px rgba(200,0,0,.0);transition:box-shadow .1s}
+  #cold{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 200px rgba(120,180,255,0)}
+  #prog{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:6px}
+  #prog i{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.3)}
+  #prog i.done{background:#c9302c;border-color:#c9302c}#prog i.cur{background:#e8b04a;border-color:#e8b04a}
+  #ov{position:fixed;inset:0;background:radial-gradient(ellipse at center,#2a1a10 0%,#0a0605 80%);display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:24px;z-index:10;transition:opacity .5s}
+  #ov.hide{opacity:0;pointer-events:none}
+  #ov h1{font-size:44px;margin:0 0 4px;color:#e8b04a;letter-spacing:6px;font-weight:600}
+  #ov h2{font-size:22px;margin:0 0 6px;color:#f0d9a8;letter-spacing:3px;font-weight:400}
+  #ov .date{color:#aaa;font-size:14px;margin-bottom:22px;letter-spacing:2px}
+  #ov p{max-width:640px;line-height:1.9;font-size:16px;color:#e6dccb;margin:6px 0;text-align:justify}
+  #ov .btn{margin-top:26px;padding:10px 34px;border:1px solid #e8b04a;color:#e8b04a;background:transparent;font-size:17px;letter-spacing:4px;cursor:pointer;font-family:inherit;border-radius:2px}
+  #ov .btn:hover{background:#e8b04a;color:#1a0f08}
+  #ov .sel{margin-top:18px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:720px}
+  #ov .sel button{padding:5px 10px;font-size:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.2);color:#ccc;cursor:pointer;font-family:inherit}
+  #ov .sel button:hover{border-color:#e8b04a;color:#e8b04a}
+  #ov .kbd{margin-top:16px;font-size:13px;color:#999;line-height:1.8}
+  #ov .kbd b{color:#ddd;border:1px solid #555;padding:0 5px;border-radius:3px;font-weight:400}
+  #ov .stats{margin-top:8px;color:#bbb;font-size:14px;line-height:1.9}
+  #loading{position:fixed;inset:0;background:#000;color:#e8b04a;display:flex;align-items:center;justify-content:center;font-size:20px;letter-spacing:4px;z-index:20}
+</style>
+</head>
+<body>
+<div id="loading">加载中……</div>
+<div id="hud">
+  <div id="chap" class="box"></div>
+  <div id="obj" class="box"><span id="objText"></span><small id="objDist"></small></div>
+  <div id="arrow"></div>
+  <div id="tips" class="box"></div>
+  <div id="bars">
+    <div class="bar" id="hp"><div class="l"><span>生命</span><span class="v"></span></div><div class="t"><div class="f"></div></div></div>
+    <div class="bar" id="st"><div class="l"><span>体力</span><span class="v"></span></div><div class="t"><div class="f"></div></div></div>
+    <div class="bar" id="wm"><div class="l"><span>体温</span><span class="v"></span></div><div class="t"><div class="f"></div></div></div>
+    <div class="bar" id="fd"><div class="l"><span>粮食</span><span class="v"></span></div><div class="t"><div class="f"></div></div></div>
+  </div>
+  <div id="ammo" class="box"><span id="ammoN"></span><small>子弹 · 鼠标左键射击</small></div>
+  <div id="msg"></div>
+  <div id="cross"></div>
+  <div id="dmg"></div>
+  <div id="cold"></div>
+  <div id="prog"></div>
+</div>
+<div id="ov"></div>
+
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+/* ================= 基础 ================= */
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp = (a,b,t)=>a+(b-a)*t;
+const sstep = (a,b,x)=>{ const t=clamp((x-a)/(b-a),0,1); return t*t*(3-2*t); };
+const rnd = (a=1,b)=> b===undefined ? Math.random()*a : a+Math.random()*(b-a);
+function hash(x,y){ const n=Math.sin(x*127.1+y*311.7)*43758.5453; return n-Math.floor(n); }
+function vnoise(x,y){ const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);
+  const a=hash(xi,yi),b=hash(xi+1,yi),c=hash(xi,yi+1),d=hash(xi+1,yi+1); return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v; }
+function fbm(x,y,oct=4){ let s=0,a=.5,f=1,t=0; for(let i=0;i<oct;i++){ s+=a*vnoise(x*f,y*f); t+=a; a*=.5; f*=2; } return s/t; }
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.setSize(innerWidth,innerHeight);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(72, innerWidth/innerHeight, .1, 900);
+camera.rotation.order='YXZ';
+addEventListener('resize',()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); });
+
+/* ================= 音效 ================= */
+let AC=null, windGain=null;
+function audioInit(){ if(AC) return; AC=new (window.AudioContext||window.webkitAudioContext)();
+  const buf=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate); const d=buf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+  const src=AC.createBufferSource(); src.buffer=buf; src.loop=true; const f=AC.createBiquadFilter(); f.type='lowpass'; f.frequency.value=400;
+  windGain=AC.createGain(); windGain.gain.value=0; src.connect(f); f.connect(windGain); windGain.connect(AC.destination); src.start(); }
+function sfx(kind){ if(!AC) return; const t=AC.currentTime;
+  if(kind==='shot'||kind==='eshot'){ const len=.25, buf=AC.createBuffer(1,AC.sampleRate*len,AC.sampleRate), d=buf.getChannelData(0);
+    for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,4);
+    const s=AC.createBufferSource(); s.buffer=buf; const g=AC.createGain(); g.gain.value= kind==='shot'?.5:.18; const f=AC.createBiquadFilter(); f.type='lowpass'; f.frequency.value= kind==='shot'?1800:900;
+    s.connect(f); f.connect(g); g.connect(AC.destination); s.start(t); }
+  else if(kind==='hit'){ const o=AC.createOscillator(), g=AC.createGain(); o.type='sine'; o.frequency.setValueAtTime(90,t); o.frequency.exponentialRampToValueAtTime(40,t+.2); g.gain.setValueAtTime(.4,t); g.gain.exponentialRampToValueAtTime(.001,t+.25); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t+.3); }
+  else if(kind==='pick'){ const o=AC.createOscillator(), g=AC.createGain(); o.type='triangle'; o.frequency.setValueAtTime(660,t); o.frequency.setValueAtTime(990,t+.08); g.gain.setValueAtTime(.2,t); g.gain.exponentialRampToValueAtTime(.001,t+.3); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t+.3); }
+  else if(kind==='goal'){ [523,659,784].forEach((fq,i)=>{ const o=AC.createOscillator(), g=AC.createGain(); o.type='triangle'; o.frequency.value=fq; g.gain.setValueAtTime(0,t+i*.12); g.gain.linearRampToValueAtTime(.2,t+i*.12+.03); g.gain.exponentialRampToValueAtTime(.001,t+i*.12+.5); o.connect(g); g.connect(AC.destination); o.start(t+i*.12); o.stop(t+i*.12+.6); }); }
+}
+function setWind(v){ if(windGain) windGain.gain.setTargetAtTime(v,AC.currentTime,.5); }
+
+/* ================= 输入 ================= */
+const keys={};
+addEventListener('keydown',e=>{ keys[e.code]=true; if(e.code==='KeyN' && S.playing && e.shiftKey) completeChapter(); });
+addEventListener('keyup',e=>{ keys[e.code]=false; });
+let locked=false;
+document.addEventListener('pointerlockchange',()=>{ locked = document.pointerLockElement===renderer.domElement; if(!locked && S.playing && !S.dead) showPause(); });
+document.addEventListener('mousemove',e=>{ if(!locked) return; P.yaw -= e.movementX*.0022; P.pitch = clamp(P.pitch - e.movementY*.0022, -1.4, 1.4); });
+document.addEventListener('mousedown',e=>{ if(locked && e.button===0) shoot(); });
+renderer.domElement.addEventListener('click',()=>{ if(S.playing && !locked && !S.dead) renderer.domElement.requestPointerLock(); });
+
+/* ================= 玩家 ================= */
+const P = { pos:new THREE.Vector3(), yaw:0, pitch:0, vy:0, onGround:true, hp:100, st:100, warm:100, food:100, ammo:30,
+  fireCd:0, sink:0, lastHurt:0, sprinting:false, inWater:false, hurtCount:0 };
+const EYE=1.65, GRAV=20, JUMP=7;
+const S = { chapter:0, playing:false, dead:false, kills:0, hurt:0, t0:0, deaths:0 };
+
+/* ================= 关卡运行时 ================= */
+let L=null;
+function newLevel(){ return { group:new THREE.Group(), ground:(x,z)=>0, waterY:-999, bounds:150, wps:[], wi:0, enemies:[], npcs:[], covers:[], pickups:[],
+  solids:[], tick:null, beacon:null, canShoot:true, useWarm:false, useFood:false, precip:null, fires:[], tracers:[], spawn:new THREE.Vector3(0,0,0), yaw:0,
+  wind:0, windT:0, gone:false, done:false, tips:'' }; }
+
+/* ---------- 通用构造 ---------- */
+const MAT = {};
+function mat(c, o={}){ const k=c+JSON.stringify(o); if(!MAT[k]) MAT[k]=new THREE.MeshLambertMaterial({color:c,...o}); return MAT[k]; }
+function box(w,h,d,c,x=0,y=0,z=0){ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c)); m.position.set(x,y,z); return m; }
+function makeTerrain(size,seg,hFn,cFn){
+  const g=new THREE.PlaneGeometry(size,size,seg,seg); g.rotateX(-Math.PI/2);
+  const p=g.attributes.position, cols=new Float32Array(p.count*3), col=new THREE.Color();
+  for(let i=0;i<p.count;i++){ const x=p.getX(i), z=p.getZ(i), y=hFn(x,z); p.setY(i,y); cFn(x,z,y,col); cols[i*3]=col.r; cols[i*3+1]=col.g; cols[i*3+2]=col.b; }
+  g.setAttribute('color',new THREE.BufferAttribute(cols,3)); g.computeVertexNormals();
+  return new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true}));
+}
+function addWater(size,y,color,op=.8){ const m=new THREE.Mesh(new THREE.PlaneGeometry(size,size),new THREE.MeshLambertMaterial({color,transparent:true,opacity:op})); m.rotation.x=-Math.PI/2; m.position.y=y; L.group.add(m); L.waterY=y; L.waterMesh=m; return m; }
+function setEnv({bg=0x88a0b8,fog=[40,300],sun=0xffffff,sunI=1,sunPos=[100,120,60],hemi=[0xbfd4ff,0x5a4a3a,.6],expFog=null}){
+  scene.background=new THREE.Color(bg);
+  scene.fog = expFog? new THREE.FogExp2(bg,expFog) : new THREE.Fog(bg,fog[0],fog[1]);
+  const h=new THREE.HemisphereLight(hemi[0],hemi[1],hemi[2]); L.group.add(h);
+  const d=new THREE.DirectionalLight(sun,sunI); d.position.set(...sunPos); L.group.add(d);
+}
+function scatter(n, geo, material, place){ const im=new THREE.InstancedMesh(geo,material,n); const o=new THREE.Object3D(); let k=0;
+  for(let i=0;i<n*4 && k<n;i++){ const r=place(); if(!r) continue; o.position.set(r.x,r.y,r.z); o.scale.setScalar(r.s||1); o.rotation.y=rnd(6.28); o.updateMatrix(); im.setMatrixAt(k++,o.matrix); }
+  im.count=k; L.group.add(im); return im; }
+function trees(n, place, crown=0x2f5a2a, trunk=0x4a3320, h=1){
+  scatter(n,new THREE.ConeGeometry(1.6,5*h,6),mat(crown),()=>{ const r=place(); if(!r) return null; return {x:r.x,y:r.y+2.5*h+.5,z:r.z,s:r.s||rnd(.7,1.4)}; });
+  scatter(n,new THREE.CylinderGeometry(.18,.25,1.4,5),mat(trunk),()=>{ const r=place(); if(!r) return null; return {x:r.x,y:r.y+.7,z:r.z,s:r.s||1}; });
+}
+function rocks(n, place, color=0x6a6560){ scatter(n,new THREE.DodecahedronGeometry(1,0),mat(color),place); }
+function soldierMesh(uniform=0x6f7a6b, star=true){ const g=new THREE.Group();
+  g.add(box(.5,.8,.3,uniform,0,.4,0)); g.add(box(.7,.9,.35,uniform,0,1.25,0)); const head=box(.35,.38,.35,0xd9b28c,0,1.9,0); g.add(head);
+  const cap=box(.42,.14,.42,uniform,0,2.12,0); g.add(cap); if(star){ const s=box(.1,.1,.03,0xe02020,0,2.13,.22); g.add(s); }
+  const gun=box(.06,1.1,.06,0x3a2a1a,.42,1.4,0); gun.rotation.z=.15; g.add(gun); return g; }
+function makeBeacon(){ const g=new THREE.Group(); const c=new THREE.Mesh(new THREE.CylinderGeometry(1.5,1.5,14,16,1,true),new THREE.MeshBasicMaterial({color:0xffcc44,transparent:true,opacity:.22,side:THREE.DoubleSide,depthWrite:false})); c.position.y=7; g.add(c);
+  const r=new THREE.Mesh(new THREE.TorusGeometry(2,.12,8,32),new THREE.MeshBasicMaterial({color:0xffcc44})); r.rotation.x=Math.PI/2; r.position.y=.6; g.add(r); g.userData.ring=r; return g; }
+function makeFire(x,y,z,light=true,scale=1){ const n=40, pos=new Float32Array(n*3), life=new Float32Array(n);
+  for(let i=0;i<n;i++){ life[i]=Math.random(); }
+  const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const pts=new THREE.Points(geo,new THREE.PointsMaterial({color:0xff7a1a,size:.45*scale,transparent:true,opacity:.9,depthWrite:false,blending:THREE.AdditiveBlending}));
+  pts.position.set(x,y,z); L.group.add(pts); const f={pts,life,scale}; if(light){ f.light=new THREE.PointLight(0xff8830,2.5*scale,18*scale); f.light.position.set(x,y+1,z); L.group.add(f.light); }
+  const logs=box(.9*scale,.2,.25,0x3a2418,x,y+.1,z); logs.rotation.y=.6; L.group.add(logs); L.fires.push(f); return f; }
+function makePrecip(count,color,size,speed,spread=40,height=25){ const pos=new Float32Array(count*3);
+  for(let i=0;i<count;i++){ pos[i*3]=rnd(-spread,spread); pos[i*3+1]=rnd(0,height); pos[i*3+2]=rnd(-spread,spread); }
+  const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const pts=new THREE.Points(geo,new THREE.PointsMaterial({color,size,transparent:true,opacity:.8,depthWrite:false}));
+  L.group.add(pts); L.precip={pts,speed,spread,height,count}; }
+function flag(x,y,z,color=0xd42020,h=4){ const g=new THREE.Group(); g.add(box(.08,h,.08,0x5a4a3a,0,h/2,0)); const f=new THREE.Mesh(new THREE.PlaneGeometry(1.6,1),new THREE.MeshLambertMaterial({color,side:THREE.DoubleSide})); f.position.set(.85,h-.6,0); g.add(f); g.position.set(x,y,z); L.group.add(g); return g; }
+function house(x,z,w,d,h,color=0x8a7560,roof=0x3a3230){ const y=L.ground(x,z); const b=box(w,h,d,color,x,y+h/2,z); L.group.add(b);
+  const r=new THREE.Mesh(new THREE.ConeGeometry(Math.max(w,d)*.75,h*.5,4),mat(roof)); r.rotation.y=Math.PI/4; r.position.set(x,y+h+h*.25,z); L.group.add(r);
+  L.solids.push({x1:x-w/2,x2:x+w/2,z1:z-d/2,z2:z+d/2}); return b; }
+function tent(x,z){ const y=L.ground(x,z); const t=new THREE.Mesh(new THREE.ConeGeometry(2.2,2.4,4),mat(0xa89a80)); t.rotation.y=Math.PI/4; t.position.set(x,y+1.2,z); L.group.add(t); }
+function pickup(x,z,type){ const y=L.ground(x,z); let m;
+  if(type==='ammo') m=box(.5,.3,.35,0x6a4a2a,x,y+.4,z); else if(type==='food'){ m=new THREE.Mesh(new THREE.ConeGeometry(.35,.6,6),mat(0x6fbf4a)); m.position.set(x,y+.35,z); }
+  else { m=new THREE.Mesh(new THREE.SphereGeometry(.3,8,8),mat(0xe0d0a0)); m.position.set(x,y+.4,z); }
+  L.group.add(m); L.pickups.push({m,type,x,z,taken:false}); }
+function spawnEnemy(x,z,o={}){ const m=soldierMesh(o.color||0x7a7a5a,false); m.position.set(x,L.ground(x,z),z); L.group.add(m);
+  const e={m,x,z,hp:o.hp||2,t:rnd(.5,2.5),range:o.range||60,acc:o.acc||.22,dmg:o.dmg||12,chase:o.chase||0,alive:true,deadT:0,name:o.name||''}; L.enemies.push(e); return e; }
+function spawnNPC(x,z,o={}){ const m=soldierMesh(o.color||0x7a8a80,true); m.position.set(x,L.ground(x,z),z); L.group.add(m);
+  const n={m,x,z,path:o.path||null,pi:0,speed:o.speed||2.2,loop:o.loop!==false,lying:o.lying||false,offset:o.offset||0}; if(n.lying){ m.rotation.x=-Math.PI/2; m.position.y+=.3; }
+  L.npcs.push(n); return n; }
+function pushOutSolids(){ for(const s of L.solids){ const pad=.4; if(P.pos.x>s.x1-pad&&P.pos.x<s.x2+pad&&P.pos.z>s.z1-pad&&P.pos.z<s.z2+pad){
+  const dx1=P.pos.x-(s.x1-pad), dx2=(s.x2+pad)-P.pos.x, dz1=P.pos.z-(s.z1-pad), dz2=(s.z2+pad)-P.pos.z; const m=Math.min(dx1,dx2,dz1,dz2);
+  if(m===dx1) P.pos.x=s.x1-pad; else if(m===dx2) P.pos.x=s.x2+pad; else if(m===dz1) P.pos.z=s.z1-pad; else P.pos.z=s.z2+pad; } } }
+
+/* ---------- 河流工具：给定中心线 cx(z)、半宽、深度，返回河床高度修正 ---------- */
+function riverBed(x,z,cx,half,depth){ const d=Math.abs(x-cx)/half; if(d>=1) return 0; return -depth*(1-d*d); }
+
+/* ================= 章节 ================= */
+const CH = [
+/* 0 于都出发 */
+{ title:'序章 · 于都河畔', date:'1934年10月 · 江西于都',
+  story:['我叫石根，十七岁，江西兴国人，红一军团的一名新兵。今晚，部队在于都河上架起浮桥。谁也不知道要去哪儿，只知道要走很远。',
+    '1934年10月，中央红军主力八万六千余人从瑞金、于都等地出发，被迫实行战略转移。乡亲们拆下门板、床板，帮红军搭起了渡河的浮桥。',
+    '“不要问要去哪里，跟着队伍走。”班长这样说。'],
+  tips:'W A S D 移动 · Shift 奔跑<br>空格 跳跃 · 鼠标 环视<br>Esc 暂停',
+  build(){ const wY=-.6;
+    L.ground=(x,z)=>{ let h=fbm(x*.02+3,z*.02)*3-.6+riverBed(x,z,0,22,2.4); if(Math.abs(z)<1.6&&Math.abs(x)<=20) h=Math.max(h,.2); return h; };
+    L.group.add(makeTerrain(300,150,L.ground,(x,z,y,c)=>{ c.setHSL(.24,.35,.13+fbm(x*.1,z*.1)*.12); if(y<-.5) c.setHSL(.1,.3,.2); }));
+    addWater(300,wY,0x1c2a3a,.85);
+    for(let x=-18;x<=18;x+=4){ L.group.add(box(1.4,.8,3.6,0x4a3220,x,-.4,0)); } L.group.add(box(40,.15,2.6,0x6a4a2a,0,.15,0));
+    for(let x=-16;x<=16;x+=8){ const l=new THREE.PointLight(0xffb060,1.6,14); l.position.set(x,1.8,1.5); L.group.add(l); const lm=box(.2,.4,.2,0xffcc66,x,1.5,1.5); L.group.add(lm); }
+    trees(200,()=>{ const x=rnd(-140,140),z=rnd(-140,140); if(Math.abs(x)<24||(Math.abs(z)<8&&x>20)) return null; return {x,y:L.ground(x,z),z}; },0x24402a);
+    for(let i=0;i<5;i++) makeFire(rnd(30,60),L.ground(0,0),rnd(-30,30),i<3);
+    house(45,20,6,5,3); house(55,-18,5,5,3);
+    const path=[{x:90,z:14},{x:40,z:3},{x:19,z:0},{x:-19,z:0},{x:-45,z:-8},{x:-100,z:-40}];
+    for(let i=0;i<14;i++) spawnNPC(90+i*3,14+rnd(-1,1),{path,speed:2.4,offset:i*3});
+    setEnv({bg:0x0e1428,fog:[20,170],sun:0x8090c0,sunI:.55,sunPos:[-60,80,40],hemi:[0x2a3a66,0x18140c,.6]});
+    L.spawn.set(105,0,20); L.yaw=Math.PI/2; L.canShoot=false;
+    L.wps=[{x:30,z:3,r:5,msg:'到浮桥前集合'},{x:-30,z:-2,r:5,msg:'踏上浮桥，渡过于都河'},{x:-95,z:-38,r:7,msg:'跟上队伍，向西行进'}];
+    L.wind=.05; }
+  ,outro:['天亮之前，八万多人过了于都河。乡亲们站在河边不说话，有人往我们口袋里塞了红薯。','我回头看了一眼，看不清于都城了。']
+},
+/* 1 湘江 */
+{ title:'第一章 · 血战湘江', date:'1934年11月27日—12月1日 · 广西全州、兴安',
+  story:['连续突破三道封锁线后，我们到了湘江边。对岸是桂军，两侧山上是湘军，飞机在头顶盘旋。中央纵队还在几十里外，我们必须把渡口守住。',
+    '湘江战役是长征中最惨烈的一仗。中央红军由出发时的八万六千余人锐减到三万余人。',
+    '班长说：“过江。别停，停下就是死。”'],
+  tips:'鼠标左键 射击 · 靠近岩石可作掩体<br>涉水时速度极慢，尽量走浅滩',
+  build(){
+    L.ground=(x,z)=>{ let h=fbm(x*.03,z*.03+7)*3-.5; h+=Math.max(0,Math.abs(x)-40)*.35+Math.max(0,Math.abs(z)-60)*.4;
+      const depth = 1.0 + 1.6*sstep(10,40,Math.abs(z)); h+=riverBed(x,z,0,20,depth); return h; };
+    L.group.add(makeTerrain(320,160,L.ground,(x,z,y,c)=>{ c.setHSL(.2,.3,.22+fbm(x*.08,z*.08)*.15); if(y<-.3) c.setHSL(.09,.35,.28); if(y>18) c.setHSL(.15,.15,.32); }));
+    addWater(320,-.35,0x6b6a48,.85);
+    rocks(60,()=>{ const x=rnd(-70,120),z=rnd(-50,80); if(Math.abs(x)<22) return null; const y=L.ground(x,z); L.covers.push({x,z,r:2.6}); return {x,y:y+.3,z,s:rnd(1,1.8)}; },0x5a5550);
+    trees(160,()=>{ const x=rnd(-150,150),z=rnd(-150,150); if(Math.abs(x)<28&&Math.abs(z)<90) return null; return {x,y:L.ground(x,z),z}; },0x3a5a2a);
+    for(let i=0;i<10;i++){ const x=rnd(-70,70),z=(i%2?1:-1)*rnd(64,80); spawnEnemy(x,z,{range:75,acc:.2}); }
+    for(let i=0;i<4;i++) spawnEnemy(-60-rnd(20),rnd(-40,40),{range:70,acc:.25});
+    for(let i=0;i<3;i++) spawnEnemy(70+rnd(20),-70-rnd(20),{range:70,acc:.2,chase:1.6});
+    const path=[{x:100,z:66},{x:40,z:10},{x:0,z:0},{x:-40,z:-8},{x:-120,z:-45}];
+    for(let i=0;i<8;i++) spawnNPC(100+i*4,66+rnd(-3,3),{path,speed:3,offset:i*4});
+    for(let i=0;i<8;i++) pickup(rnd(-40,90),rnd(-30,50),'ammo');
+    setEnv({bg:0x8c9498,fog:[30,220],sun:0xd8dce0,sunI:.7,sunPos:[80,100,-40],hemi:[0xa0a8b0,0x4a4030,.55]});
+    L.spawn.set(115,0,66); L.yaw=0.97;
+    L.wps=[{x:30,z:8,r:6,msg:'冲向渡口',onReach(){ for(let i=0;i<5;i++) spawnEnemy(rnd(-30,30),90+rnd(20),{chase:2.2,range:80,acc:.22}); say('湘军从北面压过来了！快过江！'); }},
+      {x:-32,z:-4,r:6,msg:'趟过湘江浅滩，登上西岸'},{x:-118,z:-46,r:8,msg:'向越城岭方向撤离'}]; }
+  ,outro:['过了江，我找不到我们连了。听说三十四师断后，全师没能过江。','我们从八万六千人，变成了三万人。江水是红的，我不想再看第二眼。']
+},
+/* 2 遵义 */
+{ title:'第二章 · 遵义的灯火', date:'1935年1月15日—17日 · 贵州遵义',
+  story:['1935年1月，红军攻占遵义。部队休整了十几天，是出发以来第一次睡上床铺。城里有一栋二层小楼，首长们在里面开了三天会。',
+    '遵义会议确立了毛泽东在党中央和红军的领导地位，在极端危急的关头挽救了党、挽救了红军，是生死攸关的转折点。',
+    '我们不知道楼里在谈什么，只知道会后，队伍走得不一样了。'],
+  tips:'安全区域 · 到会址前听命令<br>在补给点领取子弹和干粮',
+  build(){
+    L.ground=(x,z)=>{ let h=fbm(x*.02,z*.02+21)*1.2; h+=Math.max(0,Math.hypot(x,z)-90)*.3; return h; };
+    L.group.add(makeTerrain(300,120,L.ground,(x,z,y,c)=>{ c.setHSL(.1,.15,.2+fbm(x*.1,z*.1)*.08); if(y>4) c.setHSL(.25,.25,.18); }));
+    for(let gx=-42;gx<=42;gx+=12) for(let gz=-30;gz<=50;gz+=14){ if(Math.abs(gx)<8) continue; house(gx+rnd(-1,1),gz+rnd(-1,1),rnd(6,8),rnd(5,7),rnd(3,4.5),[0x8a7560,0x9a8a70,0x7a6a58][Math.floor(rnd(3))]); }
+    house(0,-62,16,9,7,0x9a8878,0x2a2626); for(let i=-3;i<=3;i++){ const w=new THREE.Mesh(new THREE.PlaneGeometry(1.2,1.4),new THREE.MeshBasicMaterial({color:0xffcc70})); w.position.set(i*2.1,4.5,-57.4); L.group.add(w); w.position.y=2.2; const w2=w.clone(); w2.position.y=5.2; L.group.add(w2); }
+    const l=new THREE.PointLight(0xffb060,2.2,30); l.position.set(0,5,-52); L.group.add(l);
+    for(const [x,z] of [[-8,10],[8,-20],[10,30],[-8,50],[-9,-38],[9,-8]]){ const p=new THREE.PointLight(0xffa050,1.8,18); p.position.set(x,3,z); L.group.add(p); L.group.add(box(.15,3,.15,0x3a2a1a,x,1.5,z)); }
+    for(let i=0;i<10;i++) spawnNPC(rnd(-6,6),rnd(-50,40),{color:0x7a8a80});
+    spawnNPC(-3,-56,{}); spawnNPC(3,-56,{});
+    for(let i=0;i<4;i++){ pickup(38+rnd(-3,3),-40+rnd(-3,3),'ammo'); pickup(40+rnd(-3,3),-46+rnd(-3,3),'food'); }
+    for(let i=0;i<6;i++) flag(rnd(-5,5),0,rnd(-45,40),0xd42020,3.5);
+    trees(150,()=>{ const x=rnd(-140,140),z=rnd(-140,140); if(Math.abs(x)<55&&z>-75&&z<60) return null; return {x,y:L.ground(x,z),z}; },0x2a4a2a);
+    setEnv({bg:0x0e1220,fog:[25,160],sun:0x7080b0,sunI:.45,sunPos:[-40,90,60],hemi:[0x2a3a66,0x201810,.55]});
+    L.spawn.set(0,0,70); L.yaw=0; L.canShoot=false;
+    L.wps=[{x:0,z:20,r:6,msg:'进入遵义城'},{x:0,z:-52,r:5,msg:'到会议旧址门前听候命令',onReach(){ say('警卫：“同志，首长们还在开会。你回连队待命，明天出发！”'); }},
+      {x:39,z:-43,r:6,msg:'到补给点领取子弹和干粮',onReach(){ P.ammo+=20; P.food=100; }}]; }
+  ,outro:['离开遵义那天，全城老百姓在街边送我们。','班长悄悄说：“往后是毛主席指挥了。”我不太懂这话的分量，但我看见他笑了。']
+},
+/* 3 四渡赤水 */
+{ title:'第三章 · 四渡赤水', date:'1935年1月—3月 · 川黔滇边界赤水河',
+  story:['离开遵义后，四十万敌军从四面围来。我们在赤水河两岸来回穿插，一渡、二渡、三渡、四渡，敌人被拖得晕头转向。',
+    '四渡赤水是毛泽东指挥的“得意之笔”。红军以三万人在数十万敌军的围追堵截中声东击西，最终跳出包围圈，南渡乌江，直逼贵阳。',
+    '我们跑烂了草鞋，也搞不清方向。但每次回头，敌人都在错的岸上。'],
+  tips:'追兵在后，不要恋战<br>按指引依次四次渡河 · 涉水会减速',
+  build(){ const cx=z=>22*Math.sin(z*.025)+8*Math.sin(z*.07+1);
+    L.ground=(x,z)=>{ const c=cx(z); let h=fbm(x*.025+5,z*.025)*6-1; h+=Math.max(0,Math.abs(x-c)-45)*.25; h+=riverBed(x,z,c,8,1.15); return h; };
+    L.group.add(makeTerrain(440,180,L.ground,(x,z,y,c)=>{ c.setHSL(.26,.35,.2+fbm(x*.08,z*.08)*.12); if(y<-.2) c.setHSL(.08,.4,.3); if(y>10) c.setHSL(.2,.2,.3); }));
+    addWater(440,-.25,0x8a6a3a,.85);
+    trees(320,()=>{ const x=rnd(-200,200),z=rnd(-200,200); if(Math.abs(x-cx(z))<12) return null; return {x,y:L.ground(x,z),z}; },0x2f5a2a);
+    rocks(40,()=>{ const x=rnd(-80,80),z=rnd(-190,190); if(Math.abs(x-cx(z))<12) return null; L.covers.push({x,z,r:2.4}); return {x,y:L.ground(x,z)+.3,z,s:rnd(1,1.6)}; });
+    for(let i=0;i<4;i++) spawnEnemy(cx(200)+30+rnd(-10,10),200+rnd(20),{chase:3.6,range:55,acc:.2});
+    for(let i=0;i<3;i++) spawnEnemy(cx(30)+30+rnd(-8,8),30+rnd(-8,8),{range:55,acc:.2});
+    for(let i=0;i<3;i++) spawnEnemy(cx(-90)-30+rnd(-8,8),-90+rnd(-8,8),{range:55,acc:.2});
+    for(let i=0;i<8;i++) pickup(cx(200-i*50)+(i%2?-25:25),200-i*50,'ammo');
+    setEnv({bg:0xb0a890,fog:[30,200],sun:0xffe0b0,sunI:.8,sunPos:[-100,60,80],hemi:[0xc0c8d0,0x4a5030,.6]});
+    L.spawn.set(cx(180)+40,0,180); L.yaw=0.85; L.bounds=215;
+    const mk=(z,side,i)=>({x:cx(z)+side*28,z,r:6,msg:['一渡赤水 · 西渡','二渡赤水 · 东渡回黔','三渡赤水 · 再入川南','四渡赤水 · 东渡'][i], onReach(){ say(['一渡赤水！','二渡赤水！','三渡赤水！','四渡赤水！敌人被甩在后面了'][i]); for(let k=0;k<3;k++) spawnEnemy(P.pos.x+rnd(-15,15)+(side>0?-40:40),P.pos.z+55+rnd(15),{chase:3.6,range:55,acc:.2}); }});
+    L.wps=[mk(120,-1,0),mk(50,1,1),mk(-30,-1,2),mk(-110,1,3),{x:cx(-190)+30,z:-190,r:8,msg:'南下乌江方向，甩开追兵'}]; }
+  ,outro:['三月底，我们南渡乌江，敌人还在赤水河边找我们。','班长说，敌人有四十万，我们只有三万，可我们跑赢了。']
+},
+/* 4 泸定桥 */
+{ title:'第四章 · 飞夺泸定桥', date:'1935年5月29日 · 四川泸定 大渡河',
+  story:['一昼夜急行军二百四十里，我们红四团赶到了泸定桥。十三根铁索横在大渡河上，桥板已经被敌人拆去大半，对岸桥头燃着火，机枪封锁着桥面。',
+    '1935年5月29日，红四团二十二名勇士攀踏铁索、冒着弹雨夺下泸定桥，为红军主力打开了北上通道。“大渡桥横铁索寒”。',
+    '连长问谁上，全连都举了手。我是第十九个。'],
+  tips:'Shift 冲刺 · 空格 跳过缺口<br>掉下铁索即坠入大渡河 · 不要停',
+  build(){
+    const gaps=[[41,43],[31,33],[19,22],[8,10],[-4,-2],[-14,-11],[-24,-22],[-33,-30],[-42,-40]];
+    const plank=z=>{ for(const g of gaps) if(z>=g[0]&&z<=g[1]) return false; return true; };
+    const terrain=(x,z)=>{ const az=Math.abs(z); const s=sstep(20,52,az); let h=-30+s*30+fbm(x*.04,z*.04)*3+Math.max(0,az-70)*.5+Math.max(0,Math.abs(x)-60)*.4; return h; };
+    L.ground=(x,z)=>{ if(Math.abs(x)<1.5&&Math.abs(z)<=52){ if(plank(z)) return 0; if(Math.abs(z)>50) return 0; return -Infinity; } return terrain(x,z); };
+    L.group.add(makeTerrain(320,160,terrain,(x,z,y,c)=>{ c.setHSL(.08,.2,.22+fbm(x*.1,z*.1)*.1); if(y>-2) c.setHSL(.25,.25,.2); if(y<-27) c.setHSL(.55,.35,.3); }));
+    addWater(320,-28,0x3a5a70,.9);
+    for(let z=-52;z<=52;z++){ if(!plank(z)) continue; const b=box(2.6,.08,.9,0x5a4030,0,-.06,z); L.group.add(b); }
+    for(let i=0;i<9;i++){ const c=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,106,6),mat(0x2a2a2a)); c.rotation.x=Math.PI/2; c.position.set(-1.3+i*.325,-.15,0); L.group.add(c); }
+    for(const sx of [-1.5,1.5]) for(const y of [.6,1.15]){ const c=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,106,6),mat(0x2a2a2a)); c.rotation.x=Math.PI/2; c.position.set(sx,y,0); L.group.add(c);
+      for(let z=-50;z<=50;z+=5) L.group.add(box(.05,1.2,.05,0x2a2a2a,sx,.6,z)); }
+    for(const z of [-54,54]) for(const x of [-3,3]) L.group.add(box(2,3,2,0x6a6560,x,1.5,z));
+    house(6,-62,8,6,4,0x7a6a58); house(-8,-64,7,6,4,0x7a6a58); house(8,64,7,6,4);
+    for(let i=0;i<4;i++) makeFire(-4+i*2.6,0.05,-56-rnd(2),i<3,1.4);
+    for(let i=0;i<5;i++) spawnEnemy(-8+i*4,-66-rnd(6),{range:120,acc:.13,dmg:14,hp:2});
+    spawnEnemy(-14,-60,{range:120,acc:.13}); spawnEnemy(14,-60,{range:120,acc:.13});
+    rocks(50,()=>{ const x=rnd(-100,100),z=rnd(-120,120); if(Math.abs(z)<52) return null; return {x,y:terrain(x,z)+.4,z,s:rnd(1,2)}; });
+    trees(120,()=>{ const x=rnd(-140,140),z=rnd(-140,140); if(Math.abs(z)<58) return null; return {x,y:terrain(x,z),z}; },0x2a4a28);
+    setEnv({bg:0x8f9aa0,fog:[30,220],sun:0xe0e8f0,sunI:.7,sunPos:[60,100,80],hemi:[0xa0b0c0,0x403830,.5]});
+    L.spawn.set(0,0,70); L.yaw=0; L.deathY=-25; L.deathMsg='你坠入了大渡河的激流';
+    L.wps=[{x:0,z:52,r:4,msg:'踏上铁索桥'},{x:0,z:-56,r:5,msg:'冲过燃烧的桥头，夺取对岸',onReach(){ for(const e of L.enemies) if(e.alive) killEnemy(e); say('桥头夺下来了！后续部队正在铺桥板！'); }}]; L.wind=.3; }
+  ,outro:['二十二个人上桥，十八个人活着到了对岸。','铺上桥板那一刻，我坐在桥头哭了，不知道是因为害怕还是因为高兴。']
+},
+/* 5 夹金山 */
+{ title:'第五章 · 翻越夹金山', date:'1935年6月12日 · 四川宝兴 夹金山',
+  story:['夹金山海拔四千多米，终年积雪。当地老乡说，山上是神仙住的地方，人上去就下不来。我们穿着单衣草鞋，每人揣一把辣椒。',
+    '翻越夹金山是红军长征中翻越的第一座大雪山。缺氧、严寒、暴风雪，许多战士坐下歇一歇，就再也没有起来。',
+    '班长说：“不许坐下，坐下就起不来了。”'],
+  tips:'体温持续下降，靠近篝火取暖<br>不要在山顶停留 · 风会把你吹偏',
+  build(){
+    L.ground=(x,z)=>{ const az=Math.abs(z); let h= az<200 ? 70*.5*(1+Math.cos(Math.PI*az/200)) : 0; h+=Math.abs(x)*.18+fbm(x*.03,z*.03+9)*5; return h; };
+    L.group.add(makeTerrain(460,200,L.ground,(x,z,y,c)=>{ const s=sstep(12,25,y); const n=fbm(x*.15,z*.15,3); c.setHSL(.6,.06,lerp(.3,.78,s)+n*.18); if(n<.35&&y>25) c.setHSL(.6,.05,.45); if(y<12) c.setHSL(.25,.2,.25); }));
+    rocks(80,()=>{ const x=rnd(-60,60),z=rnd(-200,200); if(Math.abs(x)<5) return null; return {x,y:L.ground(x,z)+.2,z,s:rnd(1,2.5)}; },0x4a4c52);
+    trees(150,()=>{ const x=rnd(-100,100),z=rnd(-220,220); const y=L.ground(x,z); if(y>18||Math.abs(x)<6) return null; return {x,y,z}; },0x2a4a30);
+    for(const z of [150,85,25,-45,-125]){ makeFire(1.5,L.ground(1.5,z),z,true,1.2); L.covers.push({x:1.5,z,r:5,warm:true}); spawnNPC(3.5,z+1,{}); }
+    spawnNPC(-3,60,{lying:true}); spawnNPC(4,-20,{lying:true});
+    for(let i=0;i<8;i++) flag(rnd(-3,3),L.ground(0,180-i*45),180-i*45,0xd42020,3);
+    for(let i=0;i<5;i++) pickup(rnd(-3,3),150-i*60,'food');
+    setEnv({bg:0xd8dee6,fog:[8,80],sun:0xffffff,sunI:.6,sunPos:[0,100,50],hemi:[0xffffff,0x9aa0b0,.8]});
+    makePrecip(3000,0xffffff,.18,5,45,25);
+    L.spawn.set(0,0,215); L.yaw=0; L.useWarm=true; L.canShoot=false; L.bounds=225; L.windPush=true;
+    L.wps=[{x:0,z:150,r:6,msg:'到半山营地取暖'},{x:0,z:85,r:6,msg:'继续攀登，跟上红旗'},{x:0,z:0,r:6,msg:'翻越山顶（不要停留）',onReach(){ say('过了山顶了！赶紧下山，山上不能久留！'); }},
+      {x:0,z:-125,r:6,msg:'下山，到背风处的篝火'},{x:0,z:-205,r:8,msg:'走出雪线'}]; L.wind=.7; }
+  ,outro:['下山的时候，我数了数，我们排少了三个人。','山那边，我们遇见了红四方面军的同志。他们给了我们一顶棉帽。']
+},
+/* 6 草地 */
+{ title:'第六章 · 过草地', date:'1935年8月21日—27日 · 四川松潘草地',
+  story:['草地一望无际，天天下雨，脚下全是水，看着是草，一脚下去就是泥沼，越挣扎陷得越深。粮食早就吃完了，我们煮皮带、挖野菜。',
+    '松潘草地（若尔盖）是长征途中自然条件最恶劣的一段。红军以七天穿越，无数战士陷入沼泽或因饥饿病倒，长眠在草地里。',
+    '走在前面的人踩出来的路，就是路。跟着走，别偷懒抄近道。'],
+  tips:'跟着前面战友的脚印走 · 深色泥潭会把你吞没<br>捡野菜补充粮食 · 粮食耗尽会掉生命',
+  build(){
+    L.ground=(x,z)=>fbm(x*.05,z*.05+13)*.7-.25;
+    L.group.add(makeTerrain(360,150,L.ground,(x,z,y,c)=>{ c.setHSL(.22,.3,.16+fbm(x*.15,z*.15)*.12); }));
+    addWater(360,-.02,0x3a4a3a,.7);
+    const path=[]; for(let z=160;z>=-165;z-=15){ path.push({x:30*Math.sin(z*.03)+10*Math.sin(z*.11),z}); }
+    L.bogs=[]; const bogGeo=new THREE.CircleGeometry(1,20); const bogMat=new THREE.MeshLambertMaterial({color:0x1b1c10,transparent:true,opacity:.9});
+    for(let i=0;i<110;i++){ const x=rnd(-90,90),z=rnd(-175,175); const r=rnd(3.5,7.5); let ok=true; for(const p of path) if(Math.hypot(p.x-x,p.z-z)<r+2.5) ok=false; if(!ok) continue;
+      const m=new THREE.Mesh(bogGeo,bogMat); m.rotation.x=-Math.PI/2; m.scale.setScalar(r); m.position.set(x,L.ground(x,z)+.06,z); L.group.add(m); L.bogs.push({x,z,r}); }
+    for(let i=0;i<50;i++){ const x=rnd(-90,90),z=rnd(-175,175); const r=rnd(1.5,3); const m=new THREE.Mesh(bogGeo,bogMat); m.rotation.x=-Math.PI/2; m.scale.setScalar(r); m.position.set(x,L.ground(x,z)+.06,z); L.group.add(m); L.bogs.push({x,z,r}); }
+    scatter(5000,new THREE.ConeGeometry(.2,1.1,4),mat(0x5a7a30),()=>{ const x=rnd(-170,170),z=rnd(-175,175); return {x,y:L.ground(x,z)+.45,z,s:rnd(.6,1.6)}; });
+    scatter(2500,new THREE.ConeGeometry(.15,.7,4),mat(0x7a8a3a),()=>{ const x=rnd(-170,170),z=rnd(-175,175); return {x,y:L.ground(x,z)+.3,z,s:rnd(.6,1.4)}; });
+    for(let i=0;i<path.length;i+=2){ const p=path[i]; L.group.add(box(.12,1.4,.12,0x6a5030,p.x+rnd(-1,1),L.ground(p.x,p.z)+.7,p.z)); }
+    for(let i=0;i<14;i++){ const p=path[Math.floor(rnd(path.length))]; pickup(p.x+rnd(-4,4),p.z+rnd(-4,4),'food'); }
+    for(let i=0;i<6;i++) spawnNPC(path[0].x,path[0].z-i*4,{path,speed:2.6,loop:false,offset:i*4,color:0x6a7a70});
+    spawnNPC(path[6].x+5,path[6].z,{lying:true}); spawnNPC(path[14].x-6,path[14].z,{lying:true});
+    setEnv({bg:0x8a9088,fog:[10,90],sun:0xc0c8c0,sunI:.5,sunPos:[0,100,50],hemi:[0xa0a8a0,0x303828,.6]});
+    makePrecip(1800,0xa0b0c0,.12,26,35,20);
+    L.spawn.set(path[0].x,0,path[0].z+12); L.yaw=0; L.useFood=true; L.canShoot=false; L.bounds=178;
+    L.wps=[]; for(let i=4;i<path.length;i+=5){ const p=path[i]; L.wps.push({x:p.x,z:p.z,r:6,msg:'跟着战友的脚印，向北穿越草地'}); } L.wps.push({x:path[path.length-1].x,z:path[path.length-1].z-8,r:8,msg:'走出草地 · 班佑'});
+    L.wind=.4; }
+  ,outro:['第七天，我们看见了草地尽头的房子，那是班佑。','许多同志倒在草地里，坐着，靠着，像睡着了。我们没能把他们带出来。']
+},
+/* 7 腊子口 */
+{ title:'第七章 · 突破腊子口', date:'1935年9月17日 · 甘肃迭部 腊子口',
+  story:['腊子口是进入甘南的唯一通道，两边是几十米高的绝壁，中间的隘口只有几米宽，敌人在桥头筑了碉堡，正面根本冲不上去。',
+    '1935年9月17日凌晨，红四团正面佯攻，一支小分队攀上右侧绝壁，居高临下投弹，一举攻克腊子口天险，红军得以进入甘南。',
+    '有个苗族小战士叫“云贵川”，他带着绳子和长杆第一个爬了上去。我跟在他后面。'],
+  tips:'正面隘口有碉堡火力，无法硬冲<br>从右侧崖壁的岩阶攀爬（空格跳跃）· 绕到敌人头顶',
+  build(){
+    const cliff=(x,z)=>{ let h=48*sstep(4,9,Math.abs(x))+fbm(x*.05,z*.05+31)*4; h+=Math.max(0,Math.abs(z)-130)*.5; return h; };
+    const ledges=[]; let y=0.7,z=78; while(y<47.5){ const x=4.6+(y/48)*4.6+.6; ledges.push({x,y,z,w:2.6,d:2.4}); y+=.75; z-=1.7; }
+    L.ledges=ledges;
+    L.ground=(x,z)=>{ let h=cliff(x,z); for(const l of ledges){ if(Math.abs(x-l.x)<=l.w/2&&Math.abs(z-l.z)<=l.d/2) h=Math.max(h,l.y); } return h; };
+    L.group.add(makeTerrain(320,220,cliff,(x,z,y,c)=>{ c.setHSL(.08,.18,.25+fbm(x*.1,z*.1)*.12); if(y<1.5) c.setHSL(.15,.2,.2); if(y>44) c.setHSL(.22,.25,.22); }));
+    for(const l of ledges) L.group.add(box(l.w,.5,l.d,0x5a4e44,l.x,l.y-.25,l.z));
+    const bunker=box(6,3.2,6,0x4a4642,0,1.6,-100); L.group.add(bunker); L.solids.push({x1:-3,x2:3,z1:-103,z2:-97});
+    L.group.add(box(6.4,.4,6.4,0x3a3632,0,3.4,-100)); L.group.add(box(2,.5,.2,0x111111,0,1.8,-96.9));
+    L.group.add(box(8,.3,3,0x5a4030,0,.3,-92));
+    const be=[spawnEnemy(-1,-101,{range:100,acc:.32,dmg:16,hp:99}),spawnEnemy(1,-101,{range:100,acc:.32,dmg:16,hp:99})]; L.bunkerEnemies=be;
+    for(let i=0;i<3;i++) spawnEnemy(rnd(-2.5,2.5),-70-i*8,{range:45,acc:.25,dmg:12});
+    spawnEnemy(11,-60,{range:55,acc:.2}); spawnEnemy(12,-88,{range:55,acc:.2});
+    for(let i=0;i<4;i++) spawnNPC(rnd(-2.5,2.5),95+i*3,{});
+    rocks(30,()=>{ const x=rnd(-3,3),z=rnd(-60,90); L.covers.push({x,z,r:2.2}); return {x,y:.2,z,s:rnd(.8,1.3)}; });
+    trees(60,()=>{ const x=rnd(-120,120),z=rnd(-140,140); if(Math.abs(x)<10) return null; return {x,y:cliff(x,z),z,s:rnd(.6,1)}; },0x2a4a30);
+    for(let i=0;i<4;i++) pickup(rnd(-2,2),60+i*10,'ammo');
+    setEnv({bg:0x46506a,fog:[25,200],sun:0xa0b0d0,sunI:.8,sunPos:[-80,90,120],hemi:[0x6a7a9a,0x302820,.75]});
+    L.spawn.set(0,0,110); L.yaw=0;
+    L.wps=[{x:5.5,z:78,r:4,msg:'到右侧崖壁下的岩阶'},{x:ledges[Math.floor(ledges.length/2)].x,z:ledges[Math.floor(ledges.length/2)].z,r:3.5,msg:'沿岩阶向上攀爬'},
+      {x:11,z:-96,r:5,msg:'绕到碉堡上方，投掷手榴弹',onReach(){ for(const e of L.enemies) if(e.alive) killEnemy(e); say('手榴弹扔进去了！碉堡哑了！'); }},
+      {x:0,z:-125,r:7,msg:'冲过腊子口隘口'}]; }
+  ,outro:['天亮的时候，隘口打开了。','“云贵川”后来我再没见过。听说他牺牲在了后面的路上。']
+},
+/* 8 吴起镇 */
+{ title:'终章 · 吴起镇', date:'1935年10月19日 · 陕北吴起镇',
+  story:['翻过六盘山，我们看见了黄土高原。10月19日，中央红军到达陕北吴起镇，同陕北红军会合。出发的时候八万六千人，到这里的，不到八千。',
+    '中央红军历时一年，纵横十一个省，行程二万五千里。1936年10月，红一、二、四方面军在甘肃会宁、将台堡会师，长征胜利结束。',
+    '“长征是宣言书，长征是宣传队，长征是播种机。”'],
+  tips:'走进吴起镇',
+  build(){
+    L.ground=(x,z)=>{ let h=fbm(x*.02,z*.02+41)*10-2; const st=.8; h=Math.floor(h/st)*st+((h/st)%1)*.15; h+=Math.max(0,Math.hypot(x,z)-100)*.4; return h; };
+    L.group.add(makeTerrain(320,160,L.ground,(x,z,y,c)=>{ c.setHSL(.09,.4,.35+fbm(x*.1,z*.1)*.12); }));
+    for(let i=0;i<10;i++) house(rnd(-30,30),-70+rnd(-25,25),rnd(5,7),rnd(4,6),3,0xb0956a,0x8a7050);
+    for(let i=0;i<10;i++) tent(rnd(-40,40),-40+rnd(-15,15));
+    for(let i=0;i<20;i++) flag(rnd(-40,40),0,-40+rnd(-40,40),0xd42020,4);
+    for(let i=0;i<30;i++) spawnNPC(rnd(-25,25),-45+rnd(-30,30),{color:[0x7a8a80,0x8a8a70,0x6a7a80][i%3]});
+    for(let i=0;i<8;i++) spawnNPC(-3+i*.8,20-i*3,{path:[{x:0,z:20},{x:0,z:-40}],speed:2,loop:false,offset:i*3});
+    trees(60,()=>{ const x=rnd(-140,140),z=rnd(-140,140); if(Math.abs(x)<50&&z<0&&z>-90) return null; return {x,y:L.ground(x,z),z,s:rnd(.5,.9)}; },0x6a7a30,0x5a4020);
+    setEnv({bg:0xd8c8a8,fog:[50,300],sun:0xfff0d0,sunI:1,sunPos:[100,120,60],hemi:[0xffe8c0,0x8a6a40,.7]});
+    L.spawn.set(0,0,120); L.yaw=0; L.canShoot=false;
+    L.wps=[{x:0,z:20,r:7,msg:'看见红旗了 · 向吴起镇走',onReach(){ say('陕北红军的同志在镇口迎接我们！'); }},{x:0,z:-45,r:8,msg:'走进吴起镇，与陕北红军会师'}]; }
+  ,outro:['1935年10月19日，我们到了吴起镇。','出发的时候，我十七岁。到这里，我十八岁。','出发的八万六千人里，走到这里的不到八千。班长没有走到。','我把他的名字写在这本日记的最后一页。']
+}];
+
+/* ================= 关卡装载 ================= */
+function loadChapter(i){ if(L){ scene.remove(L.group); L.group.traverse(o=>{ if(o.geometry&&!o.isInstancedMesh) o.geometry.dispose?.(); }); }
+  S.chapter=i; L=newLevel(); const ch=CH[i]; ch.build(); scene.add(L.group);
+  L.beacon=makeBeacon(); L.group.add(L.beacon); L.wi=0; placeBeacon();
+  P.pos.copy(L.spawn); P.pos.y=L.ground(P.pos.x,P.pos.z); P.yaw=L.yaw; P.pitch=0; P.vy=0; P.hp=100; P.st=100; P.warm=100; P.food=100; P.sink=0; if(P.ammo<20) P.ammo=30;
+  S.dead=false; L.done=false;
+  $('chap').innerHTML=`<b>${ch.title}</b>　${ch.date}`; $('tips').innerHTML=ch.tips||''; $('ammo').style.display=L.canShoot?'block':'none';
+  $('wm').style.display=L.useWarm?'block':'none'; $('fd').style.display=L.useFood?'block':'none';
+  $('prog').innerHTML=CH.map((c,k)=>`<i class="${k<i?'done':k===i?'cur':''}" title="${c.title}"></i>`).join('');
+  setWind(L.wind*.35); updateObjective(); }
+function placeBeacon(){ const w=L.wps[L.wi]; if(!w){ L.beacon.visible=false; return; } L.beacon.visible=true; L.beacon.position.set(w.x,L.ground(w.x,w.z),w.z); }
+function updateObjective(){ const w=L.wps[L.wi]; $('objText').textContent = w? w.msg : '完成'; }
+let msgT=0; function say(t,dur=4){ $('msg').textContent=t; $('msg').style.opacity=1; msgT=dur; }
+
+/* ================= 战斗 ================= */
+const ray=new THREE.Raycaster();
+function shoot(){ if(!L||!L.canShoot||S.dead||P.fireCd>0) return; if(P.ammo<=0){ say('没有子弹了！',1.5); return; }
+  P.ammo--; P.fireCd=.55; P.pitch+=.03; sfx('shot'); flashLight.intensity=3; flashT=.06; gunKick=1;
+  ray.setFromCamera(new THREE.Vector2(0,0),camera); const targets=[]; for(const e of L.enemies) if(e.alive) e.m.traverse(o=>{ if(o.isMesh){ o.userData.e=e; targets.push(o);} });
+  const hits=ray.intersectObjects(targets,false); if(hits.length){ const e=hits[0].object.userData.e; e.hp--; if(e.hp<=0){ killEnemy(e); S.kills++; } else say('命中！',.8); }
+  const to=new THREE.Vector3(); camera.getWorldDirection(to); to.multiplyScalar(80).add(camera.position); addTracer(camera.position.clone().add(new THREE.Vector3(0,-.25,0)),to,0xffe0a0); }
+function killEnemy(e){ e.alive=false; e.m.rotation.x=-Math.PI/2; e.m.position.y+=.3; }
+const flashLight=new THREE.PointLight(0xffc070,0,12); scene.add(flashLight); let flashT=0;
+// 第一人称步枪
+const gun=new THREE.Group(); scene.add(camera);
+gun.add(box(.05,.05,.9,0x3a3a3a,0,.02,-.55)); gun.add(box(.07,.09,.55,0x5a3a20,0,-.03,-.2)); gun.add(box(.06,.14,.28,0x5a3a20,0,-.12,.12)); gun.add(box(.02,.05,.02,0x222222,0,.06,-.98));
+const hand=box(.09,.07,.12,0xd9b28c,0,-.06,-.35); gun.add(hand); gun.position.set(.32,-.32,-.55); gun.rotation.y=-.06; camera.add(gun); let gunKick=0;
+function addTracer(a,b,color){ const g=new THREE.BufferGeometry().setFromPoints([a,b]); const l=new THREE.Line(g,new THREE.LineBasicMaterial({color,transparent:true,opacity:.9})); scene.add(l); L.tracers.push({l,t:.08}); }
+function hurt(d){ P.hp-=d; P.lastHurt=0; S.hurt++; sfx('hit'); $('dmg').style.boxShadow='inset 0 0 140px rgba(200,0,0,.75)'; setTimeout(()=>{ $('dmg').style.boxShadow='inset 0 0 120px rgba(200,0,0,0)'; },120);
+  if(P.hp<=0&&!S.dead) die('你倒下了'); }
+function inCover(){ for(const c of L.covers) if(!c.warm&&Math.hypot(P.pos.x-c.x,P.pos.z-c.z)<c.r) return true; return false; }
+function updateEnemies(dt){ const dist2=(e)=>Math.hypot(P.pos.x-e.x,P.pos.z-e.z);
+  for(const e of L.enemies){ if(!e.alive) continue; const d=dist2(e); e.m.rotation.y=Math.atan2(P.pos.x-e.x,P.pos.z-e.z);
+    if(e.chase>0&&d>10){ const dx=(P.pos.x-e.x)/d, dz=(P.pos.z-e.z)/d; e.x+=dx*e.chase*dt; e.z+=dz*e.chase*dt; e.m.position.set(e.x,L.ground(e.x,e.z),e.z); }
+    if(d<e.range){ e.t-=dt; if(e.t<=0){ e.t=rnd(1.4,3.2); sfx('eshot');
+      let p=e.acc*Math.pow(clamp(1-d/e.range,0,1),1.3); if(inCover()) p*=.3; if(P.sprinting) p*=.75; if(P.sink>.5) p*=1.3;
+      const from=new THREE.Vector3(e.x,e.m.position.y+1.9,e.z); const hit=Math.random()<p;
+      const to=P.pos.clone().add(new THREE.Vector3(0,EYE-.3,0)); if(!hit) to.add(new THREE.Vector3(rnd(-3,3),rnd(-1.5,2),rnd(-3,3)));
+      addTracer(from,to,0xffb060); if(hit) hurt(e.dmg*rnd(.7,1.2)); } } } }
+function updateNPCs(dt){ for(const n of L.npcs){ if(!n.path||n.lying) continue; if(n.offset>0){ n.offset-=n.speed*dt; continue; }
+  const tgt=n.path[n.pi]; if(!tgt) continue; const dx=tgt.x-n.x, dz=tgt.z-n.z, d=Math.hypot(dx,dz);
+  if(d<1){ n.pi++; if(n.pi>=n.path.length){ if(n.loop){ n.pi=0; n.x=n.path[0].x; n.z=n.path[0].z; } else { n.pi=n.path.length-1; n.path=null; } } continue; }
+  n.x+=dx/d*n.speed*dt; n.z+=dz/d*n.speed*dt; n.m.position.set(n.x,L.ground(n.x,n.z),n.z); n.m.rotation.y=Math.atan2(dx,dz); n.m.position.y+=Math.abs(Math.sin(perfNow*8+n.offset))*.06; } }
+
+/* ================= 玩家更新 ================= */
+let perfNow=0;
+function updatePlayer(dt){
+  const fwd=new THREE.Vector3(-Math.sin(P.yaw),0,-Math.cos(P.yaw)), right=new THREE.Vector3(Math.cos(P.yaw),0,-Math.sin(P.yaw));
+  const mv=new THREE.Vector3(); if(keys.KeyW||keys.ArrowUp) mv.add(fwd); if(keys.KeyS||keys.ArrowDown) mv.sub(fwd); if(keys.KeyD||keys.ArrowRight) mv.add(right); if(keys.KeyA||keys.ArrowLeft) mv.sub(right);
+  const moving=mv.lengthSq()>0; if(moving) mv.normalize();
+  P.sprinting = moving && (keys.ShiftLeft||keys.ShiftRight) && P.st>0;
+  let speed= P.sprinting? 9.5 : 5.5;
+  if(P.sprinting) P.st=Math.max(0,P.st-16*dt); else P.st=Math.min(100,P.st+ (moving?6:12)*dt);
+  const gHere=L.ground(P.pos.x,P.pos.z);
+  // 水
+  const depth=L.waterY-gHere; P.inWater=depth>0.15&&Number.isFinite(gHere); if(P.inWater) speed*= clamp(1-depth/1.6,.3,1);
+  // 沼泽
+  if(L.bogs){ let inBog=false; for(const b of L.bogs) if(Math.hypot(P.pos.x-b.x,P.pos.z-b.z)<b.r){ inBog=true; break; }
+    if(inBog){ P.sink=Math.min(1.3,P.sink+dt*.45); speed*=clamp(1-P.sink*.7,.2,1); if(P.sink>.7){ P.hp-=9*dt; $('dmg').style.boxShadow='inset 0 0 140px rgba(60,40,10,.8)'; if(P.hp<=0&&!S.dead) die('你陷进了泥沼，再也没能爬出来'); } if(P.sink>.3&&msgT<=0) say('陷进泥潭了！快退回去！',1); }
+    else { if(P.sink>0) $('dmg').style.boxShadow='inset 0 0 120px rgba(200,0,0,0)'; P.sink=Math.max(0,P.sink-dt*1.2); } }
+  // 坡度
+  const ahead=L.ground(P.pos.x+mv.x*1.2,P.pos.z+mv.z*1.2); const slope=(ahead-gHere)/1.2; if(slope>0.15&&Number.isFinite(slope)) speed*=clamp(1-slope*.6,.35,1);
+  // 风
+  if(L.windPush){ L.windT+=dt; const w=L.wind*(Math.sin(L.windT*.7)*.5+Math.sin(L.windT*2.3)*.3+.4); P.pos.x+=w*dt*2.5; }
+  const nx=P.pos.x+mv.x*speed*dt, nz=P.pos.z+mv.z*speed*dt;
+  const feetY=P.pos.y; const gNext=L.ground(nx,nz);
+  if(gNext<=feetY+.9 || !P.onGround&&gNext<=feetY+.4){ P.pos.x=nx; P.pos.z=nz; }
+  else { const gx=L.ground(nx,P.pos.z), gz=L.ground(P.pos.x,nz); if(gx<=feetY+.9) P.pos.x=nx; else if(gz<=feetY+.9) P.pos.z=nz; }
+  const B=L.bounds-3; P.pos.x=clamp(P.pos.x,-B,B); P.pos.z=clamp(P.pos.z,-B,B);
+  pushOutSolids();
+  // 竖直
+  const g=L.ground(P.pos.x,P.pos.z);
+  if(keys.Space&&P.onGround){ P.vy=JUMP; P.onGround=false; }
+  P.vy-=GRAV*dt; P.pos.y+=P.vy*dt;
+  if(P.pos.y<=g){ P.pos.y=g; P.vy=0; P.onGround=true; } else P.onGround=false;
+  if(L.deathY!==undefined&&P.pos.y<L.deathY&&!S.dead) die(L.deathMsg||'你坠落了');
+  // 体温
+  if(L.useWarm){ let warmRate=0; for(const c of L.covers) if(c.warm&&Math.hypot(P.pos.x-c.x,P.pos.z-c.z)<c.r) warmRate=25;
+    if(warmRate>0) P.warm=Math.min(100,P.warm+warmRate*dt); else P.warm=Math.max(0,P.warm-(0.5+P.pos.y/70*1.8+(P.inWater?4:0))*dt);
+    if(P.warm<=0){ P.hp-=6*dt; if(P.hp<=0&&!S.dead) die('你在风雪中冻僵了……'); }
+    if(P.warm<25&&msgT<=0) say('太冷了……快找篝火！',1.5);
+    $('cold').style.boxShadow=`inset 0 0 220px rgba(120,180,255,${(1-P.warm/100)*.85})`; }
+  else $('cold').style.boxShadow='none';
+  if(L.useFood){ P.food=Math.max(0,P.food-1.1*dt); if(P.food<=0){ P.hp-=4*dt; if(P.hp<=0&&!S.dead) die('你饿倒在了草地里……'); } if(P.food<25&&msgT<=0) say('饿得走不动了……找点野菜',1.5); }
+  // 回血
+  P.lastHurt+=dt; if(P.lastHurt>5&&P.hp<100&&P.hp>0) P.hp=Math.min(100,P.hp+3*dt);
+  P.fireCd-=dt;
+  // 拾取
+  for(const pk of L.pickups){ if(pk.taken) continue; if(Math.hypot(P.pos.x-pk.x,P.pos.z-pk.z)<1.6){ pk.taken=true; pk.m.visible=false; sfx('pick');
+    if(pk.type==='ammo'){ P.ammo+=10; say('捡到子弹 +10',1.5); } else if(pk.type==='food'){ P.food=Math.min(100,P.food+30); P.hp=Math.min(100,P.hp+10); say('野菜 · 粮食 +30',1.5); } } else pk.m.rotation.y+=dt; }
+  // 目标
+  const w=L.wps[L.wi]; if(w&&Math.hypot(P.pos.x-w.x,P.pos.z-w.z)<w.r){ if(w.onReach) w.onReach(); L.wi++; sfx('goal'); if(L.wi>=L.wps.length){ completeChapter(); } else { placeBeacon(); updateObjective(); if(!msgT) say(L.wps[L.wi].msg,3); } }
+  // 相机
+  const bob = moving&&P.onGround ? Math.sin(perfNow*(P.sprinting?13:9))*.05 : 0;
+  camera.position.set(P.pos.x, P.pos.y+EYE-P.sink*.9+bob, P.pos.z); camera.rotation.set(P.pitch,P.yaw,0);
+  flashLight.position.copy(camera.position);
+}
+
+/* ================= HUD ================= */
+function updateHUD(){
+  const set=(id,v)=>{ $(id).querySelector('.f').style.width=clamp(v,0,100)+'%'; $(id).querySelector('.v').textContent=Math.round(v); };
+  set('hp',P.hp); set('st',P.st); if(L.useWarm) set('wm',P.warm); if(L.useFood) set('fd',P.food); $('ammoN').textContent=P.ammo;
+  const w=L.wps[L.wi]; if(w){ const dx=w.x-P.pos.x, dz=w.z-P.pos.z; $('objDist').textContent=Math.round(Math.hypot(dx,dz))+' 米'; const at=Math.atan2(-dx,-dz); const rel=at-P.yaw; $('arrow').style.transform=`translateX(-50%) rotate(${-rel}rad)`; }
+}
+
+/* ================= 章节流程 ================= */
+function completeChapter(){ if(L.done) return; L.done=true; S.playing=false; document.exitPointerLock?.(); const ch=CH[S.chapter];
+  const html=`<h2>${ch.title}</h2><div class="date">${ch.date}</div>`+ch.outro.map(p=>`<p>${p}</p>`).join('')+
+    (S.chapter<CH.length-1 ? `<button class="btn" id="go">继续行军</button>` : `<div class="stats">击退敌人 ${S.kills} 人 · 负伤 ${S.hurt} 次 · 倒下 ${S.deaths} 次 · 用时 ${Math.round((performance.now()-S.t0)/60000)} 分钟</div><p style="text-align:center;color:#e8b04a;margin-top:18px;letter-spacing:4px;font-size:20px">红军不怕远征难，万水千山只等闲。</p><button class="btn" id="go">回到开始</button>`);
+  showOverlay(html); $('go').onclick=()=>{ if(S.chapter<CH.length-1) startChapter(S.chapter+1); else showTitle(); }; }
+function startChapter(i){ const ch=CH[i]; $('hud').classList.remove('on');
+  showOverlay(`<h2>${ch.title}</h2><div class="date">${ch.date}</div>`+ch.story.map(p=>`<p>${p}</p>`).join('')+`<button class="btn" id="go">出发</button>`);
+  $('go').onclick=()=>{ audioInit(); loadChapter(i); beginPlay(); }; }
+function beginPlay(){ hideOverlay(); $('hud').classList.add('on'); S.playing=true; renderer.domElement.requestPointerLock(); say(L.wps[0]?.msg||'',4); }
+function die(reason){ S.dead=true; S.deaths++; S.playing=false; document.exitPointerLock?.();
+  showOverlay(`<h2 style="color:#c9302c">${reason}</h2><p style="text-align:center">长征路上，无数像你一样的战士倒下了。<br>但队伍没有停下。</p><button class="btn" id="go">重新出发</button>`);
+  $('go').onclick=()=>{ loadChapter(S.chapter); beginPlay(); }; }
+function showPause(){ S.playing=false; showOverlay(`<h2>暂停</h2><p style="text-align:center">${CH[S.chapter].title}</p><button class="btn" id="go">继续</button><div class="sel"><button id="tt">回到标题</button></div>`);
+  $('go').onclick=()=>{ hideOverlay(); S.playing=true; renderer.domElement.requestPointerLock(); }; $('tt').onclick=showTitle; }
+function showOverlay(html){ $('ov').innerHTML=html; $('ov').classList.remove('hide'); }
+function hideOverlay(){ $('ov').classList.add('hide'); }
+function showTitle(){ S.playing=false; $('hud').classList.remove('on'); document.exitPointerLock?.();
+  showOverlay(`<h1>长 征</h1><h2>一个小兵的日记</h2><div class="date">1934.10 — 1935.10 · 二万五千里</div>
+    <p style="text-align:center">以红一军团一名十七岁新兵的第一人称视角，<br>亲历湘江、遵义、赤水、泸定桥、雪山、草地、腊子口……直到吴起镇。</p>
+    <button class="btn" id="go">开始长征</button>
+    <div class="sel">${CH.map((c,i)=>`<button data-i="${i}">${c.title}</button>`).join('')}</div>
+    <div class="kbd"><b>W A S D</b> 移动　<b>Shift</b> 奔跑　<b>空格</b> 跳跃　<b>鼠标</b> 环视 / 左键射击　<b>Esc</b> 暂停<br>建议使用 Chrome / Edge 桌面浏览器 · 点击画面锁定鼠标</div>`);
+  $('go').onclick=()=>{ S.kills=0; S.hurt=0; S.deaths=0; S.t0=performance.now(); startChapter(0); };
+  $('ov').querySelectorAll('.sel button').forEach(b=>b.onclick=()=>{ S.t0=S.t0||performance.now(); startChapter(+b.dataset.i); }); }
+
+/* ================= 主循环 ================= */
+const clock=new THREE.Clock();
+function frame(){ requestAnimationFrame(frame); tick(Math.min(clock.getDelta(),.05)); }
+function tick(dt){ perfNow+=dt;
+  if(L){
+    if(S.playing&&!S.dead){ updatePlayer(dt); updateEnemies(dt); updateNPCs(dt); updateHUD(); if(L.tick) L.tick(dt); }
+    else { camera.position.set(P.pos.x,P.pos.y+EYE,P.pos.z); camera.rotation.set(P.pitch,P.yaw,0); }
+    if(L.beacon&&L.beacon.visible){ L.beacon.userData.ring.rotation.z+=dt; L.beacon.userData.ring.position.y=.6+Math.sin(perfNow*2)*.3; }
+    for(let i=L.tracers.length-1;i>=0;i--){ const t=L.tracers[i]; t.t-=dt; if(t.t<=0){ scene.remove(t.l); t.l.geometry.dispose(); L.tracers.splice(i,1); } }
+    for(const f of L.fires){ const p=f.pts.geometry.attributes.position; for(let i=0;i<f.life.length;i++){ f.life[i]+=dt*rnd(.8,1.6); if(f.life[i]>1){ f.life[i]=0; } const t=f.life[i]; p.setXYZ(i,(rnd(-.35,.35))*(1-t)*f.scale+Math.sin(perfNow*3+i)*.1*t, t*2.2*f.scale, (rnd(-.35,.35))*(1-t)*f.scale); } p.needsUpdate=true; if(f.light) f.light.intensity=(2+Math.sin(perfNow*10+f.pts.position.x)*.4)*f.scale; }
+    if(L.precip){ const pr=L.precip, p=pr.pts.geometry.attributes.position; const wx=L.wind*3; for(let i=0;i<pr.count;i++){ let y=p.getY(i)-pr.speed*dt, x=p.getX(i)+wx*dt+Math.sin(perfNow+i)*.02*dt*60; if(y<0){ y=pr.height; x=rnd(-pr.spread,pr.spread); p.setZ(i,rnd(-pr.spread,pr.spread)); } p.setXYZ(i,x,y,p.getZ(i)); } p.needsUpdate=true; pr.pts.position.set(camera.position.x,camera.position.y-8,camera.position.z); }
+    if(L.waterMesh){ L.waterMesh.position.x=camera.position.x*0+Math.sin(perfNow*.5)*.3; L.waterMesh.material.opacity=.8+Math.sin(perfNow*1.3)*.05; }
+    for(const e of L.enemies) if(e.alive&&e.chase===0) e.m.position.y=L.ground(e.x,e.z);
+  }
+  if(flashT>0){ flashT-=dt; if(flashT<=0) flashLight.intensity=0; }
+  gun.visible=!!(L&&L.canShoot); if(gun.visible){ gunKick=Math.max(0,gunKick-dt*6); const mv=(keys.KeyW||keys.KeyA||keys.KeyS||keys.KeyD)&&S.playing; const b=mv?Math.sin(perfNow*(P.sprinting?13:9)):0;
+    gun.position.set(.32+b*.012, -.32+Math.abs(b)*.015+gunKick*.04, -.55+gunKick*.12); gun.rotation.x=gunKick*.25; gun.rotation.y=-.06+b*.01; }
+  if(msgT>0){ msgT-=dt; if(msgT<=0) $('msg').style.opacity=0; }
+  if(!window.__noRender) renderer.render(scene,camera); }
+
+$('loading').style.display='none';
+showTitle(); frame();
+window.__cz={ startChapter, showTitle, completeChapter, S, P, get L(){ return L; }, keys, CH, tick, loadChapter, beginPlay };
+</script>
+</body>
+</html>
