@@ -6,6 +6,7 @@ import { FX } from './fx.js';
 import { Audio, Music } from './audio.js';
 import { S } from './state.js';
 import { Soldier } from './models.js';
+import { WIND } from './world.js';
 
 export class Level {
   constructor(game, meta) {
@@ -44,10 +45,15 @@ export class Level {
       }
     }
   }
+  /** 开场前把近景要用的高精度模型先生成好，避免走近时卡顿 */
+  prewarm(ms = 3500) {
+    const t0 = performance.now(), L = []; if (this.player?.s) L.push(this.player.s); if (this.squad) for (const f of this.squad.list) L.push(f.s); for (const s of this.extras || []) L.push(s); for (const n of this.npcs) L.push(n.s);
+    for (const s of L) { if (performance.now() - t0 > ms) break; s.prewarm(); }
+  }
   after(sec, fn) { this.timers.push({ t: sec, fn }); }
   /** 路人 NPC：o.path 为折线 [[x,z],...] 时沿路行走 */
   npc(o) {
-    const s = new Soldier(o); this.add(s.root);
+    const s = new Soldier(o.flag ? { rifle: false, ...o } : o); this.add(s.root);
     const n = { s, pos: new THREE.Vector3(o.x ?? 0, 0, o.z ?? 0), yaw: o.yaw ?? 0, mode: o.mode ?? 'idle', speed: o.speed ?? 1.3, d: o.d ?? 0, loop: o.loop ?? true, path: null, lens: null, active: true, offset: o.offset ?? 0 };
     if (o.path) this.setPath(n, o.path);
     else n.pos.y = this.ground(n.pos.x, n.pos.z).y;
@@ -167,7 +173,7 @@ export class Level {
     for (const u of this.updaters) u(dt, this.t);
     if (p && !this.customCamera) this.rig.update(dt, p.pos, false, p.moving, p.yaw);
     sky.position.copy(camera.position);
-    if (p) followShadow(p.pos);
+    if (p) { followShadow(p.pos); WIND.uPush.value.set(p.pos.x, p.pos.y, p.pos.z, 0.75); }
     FX.update(dt, this.t);
     this.water?.update(this.t);
     // 交互

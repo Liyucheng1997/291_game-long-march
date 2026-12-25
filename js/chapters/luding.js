@@ -1,8 +1,8 @@
 // 第三章 · 飞夺泸定桥（1935年5月29日）
 import { THREE, camera, setEnv, fbm, ridged, rng, input, clamp, damp, lerp, followShadow } from '../core.js';
 import { Level } from '../level.js';
-import { Terrain, Water, farRing } from '../world.js';
-import { Soldier, VEG, vegMat, instanced, house, M, mesh, flagPole, TEX, curvedRoof } from '../models.js';
+import { Terrain, Water, farRing, mountain, GrassRing, mistBank, plume } from '../world.js';
+import { Soldier, Forest, rocks, house, pavilion, gateTower, cityWall, chainLinks, flagPole, crate, sack, Kit, M, mesh, scatter, tuftGeo } from '../models.js';
 import { FX } from '../fx.js';
 import { UI, wait } from '../ui.js';
 import { Audio, Music } from '../audio.js';
@@ -25,55 +25,47 @@ export default class Luding extends Level {
   build() {
     this.customCamera = true; this.customPlayer = true; this.noRegen = true;
     setEnv({
-      sky: { top: 0x6a7a8a, horizon: 0xc0c4c0, bottom: 0x6a7068, clouds: 0.75, cloudColor: 0xb0b4b4 },
-      sunDir: [-0.3, 0.7, 0.4], sunLight: 0xfff4e0, sunI: 1.9, hemiSky: 0xc0c8d0, hemiGround: 0x4a4a40, hemiI: 1.0,
-      fog: { color: 0xa8aca8, near: 40, far: 420 }, exposure: 1.15,
-      grade: { sat: 0.82, contrast: 1.1, vignette: 0.45, tint: 0xf4f0ea }, bloom: { strength: 0.45, threshold: 0.75 },
+      sky: { top: 0x5c7690, horizon: 0xc2c8c4, bottom: 0x6a7068, sunColor: 0xffe6c0, sunSize: 0.8, glow: 0.6, clouds: 0.80, cloudColor: 0xd8d8d4, cloudDark: 0x6a727a, cloudH: 0.9 },
+      sunDir: [-0.50, 0.62, 0.42], sunLight: 0xffecd0, sunI: 2.9, hemiSky: 0xb8c8d4, hemiGround: 0x4a4c40, hemiI: 0.3, env: 1.1,
+      fog: { color: 0xa4b0b0, density: 0.0030, falloff: 0.012, base: -30, sun: 0.4 }, exposure: 1.30, rays: 0.5, smoke: 0xc8c4bc,
+      grade: { sat: 0.92, contrast: 1.14, vignette: 0.32, tint: 0xfdfcf8, shadow: 0x020406 }, bloom: { strength: 0.26, threshold: 1.0 }, shadow: 34,
     });
     const R = rng(77);
     const h = this.h = (x, z) => {
-      const ax = Math.abs(x);
-      let y;
-      if (ax < 34) y = WATER - 3 + (ax / 34) ** 2 * 6; // 河床
-      else if (ax < 47) y = WATER + 3 + ((ax - 34) / 13) ** 1.5 * (-WATER - 4); // 峭壁
+      const ax = Math.abs(x); let y;
+      if (ax < 34) y = WATER - 3 + (ax / 34) ** 2 * 6 + Math.pow(fbm(x * 0.12, z * 0.12), 3) * 5;
+      else if (ax < 47) y = WATER + 3 + ((ax - 34) / 13) ** 1.5 * (-WATER - 4) + (mountain(x, z * 1.0, 0.09, 4) - 0.4) * 5 * Math.sin((ax - 34) / 13 * Math.PI);
       else y = -1 + fbm(x * 0.05, z * 0.05) * 0.5;
-      // 两岸大山
       const far = Math.max(0, ax - 115) + Math.max(0, Math.abs(z) - 140) * 0.5;
-      y += far * 1.6 + ridged(x * 0.012, z * 0.012) * far * 0.8;
-      // 峡谷两侧上下游也升高
+      y += far * 1.25 + mountain(x, z, 0.012, 5) * far * 1.1;
       if (ax < 47) y += Math.max(0, Math.abs(z) - 160) * 0.8;
       return y;
     };
-    this.terrain = new Terrain({ size: 380, sizeZ: 420, seg: 170, height: h, color: (x, z, y, s) => {
-      if (y < WATER + 1) return 0x6a6458;
-      if (s > 0.45) return 0x5e5a50;
-      if (Math.abs(x) > 47 && Math.abs(x) < 115 && y < 3) return 0x8a7a5e;
-      return fbm(x * 0.05, z * 0.05) > 0.5 ? 0x4a5a32 : 0x56663a;
-    } });
+    this.terrain = new Terrain({ size: 380, sizeZ: 420, seg: 400, height: h, waterY: WATER, bump: 1.7, layers: ['grass', 'dirt', 'rock', 'gravel'], surf: (x, z, y, s) => {
+      const n = fbm(x * 0.06, z * 0.06), ax = Math.abs(x); if (y < WATER + 2) return [0, 0.2, 0.5, 1, 0.9, 0.92, 0.9];
+      if (ax > 47 && ax < 60 && Math.abs(z) < 9) return [0.05, 1, 0, 0.7]; return [s > 0.26 ? 0.25 + n * 0.3 : n > 0.62 ? 0.4 : 1, ax < 115 && y < 4 ? 0.35 + n * 0.6 : 0.12, s > 0.18 ? 0.4 + s * 3.4 : 0, 0];
+    } }).selfShadow();
     this.add(this.terrain.mesh);
-    this.add(farRing({ inner: 190, outer: 1400, height: (x, z, r) => ridged(x * 0.004, z * 0.004) * 260 * Math.min(1, (r - 190) / 250) + 80, color: (x, z, y) => y > 250 ? 0xe8ecf0 : 0x5a6268 }));
-    this.water = new Water({ w: 70, d: 420, x: 0, z: 0, y: WATER, deep: 0x4a5a58, shallow: 0x8a9a90, sky: 0xc0c8c8, foam: 0xf4f4f0, foamAmt: 0.6, flow: [0, 3.2], amp: 0.35, opacity: 0.95, freq: 1.8 });
+    this.add(farRing({ inner: 186, outer: 3000, segA: 300, segR: 90, height: (x, z, r) => { const gorge = Math.exp(-(x * x) / 9000), k = Math.min(1, (r - 180) / 700); return mountain(x, z, 0.0014, 7) * 900 * k * (1 - gorge * 0.75) + 60 * Math.min(1, (r - 180) / 100) * (1 - gorge) - gorge * 26; }, surf: (x, z, y, s) => { const sn = clamp((y - 330 - fbm(x * 0.005, z * 0.005) * 160) / 110, 0, 1); return [1 - sn, 0.1, s > 0.32 ? 1.1 - sn * 0.5 : 0.1, sn * 2]; }, forest: 0.85, scale: 1.1, bump: 1.2 }));
+    this.water = new Water({ w: 74, d: 420, seg: 170, y: WATER, terrain: this.terrain, deep: 0x24443e, shallow: 0x6a8a7a, foam: 0xf0f4f0, foamAmt: 1.15, flow: [0, 5.5], amp: 0.34, clarity: 0.55, rough: 1.5, scale: 2.0 });
     this.add(this.water.mesh);
-    // 植被
-    const trees = [], rocks = [];
-    for (let i = 0; i < 700; i++) {
-      const x = -190 + R() * 380, z = -210 + R() * 420, y = h(x, z);
-      if (Math.abs(x) < 118 && Math.abs(z) < 60 && Math.abs(x) > 44) continue;
-      if (y < WATER + 2) { if (R() < 0.3) rocks.push({ x, y, z, s: 1 + R() * 2.5, ry: R() * 6 }); continue; }
-      trees.push({ x, y: y - 0.3, z, s: 0.8 + R() * 0.8, ry: R() * 6 });
+    // 河谷松林与江中礁石
+    const trees = [], bush = [], rk = [], big = [], tuft = [];
+    for (let i = 0; i < 1000; i++) {
+      const x = -190 + R() * 380, z = -210 + R() * 420, y = h(x, z), ax = Math.abs(x);
+      if (ax < 118 && Math.abs(z) < 74 && ax > 44) continue; if (y < WATER + 2) { if (R() < 0.5 && Math.abs(z) > 3) big.push({ x, y: Math.max(y, WATER - 1.2), z, s: 0.8 + R() * 2.4, ry: R() * 6 }); continue; }
+      if (ax < 47) { if (R() < 0.35) bush.push({ x, y: y - 0.1, z, s: 0.7 + R() * 0.8, ry: R() * 6 }); else if (R() < 0.4) rk.push({ x, y, z, s: 0.8 + R() * 1.6, ry: R() * 6 }); continue; } trees.push({ x, y: y - 0.2, z, s: 0.8 + R() * 0.7, ry: R() * 6 });
     }
-    this.add(instanced(VEG.pine(41), vegMat(), trees));
-    this.add(instanced(VEG.rock(42, 0x7a766c), vegMat(), rocks));
+    for (let i = 0; i < 420; i++) { const s = R() < 0.5 ? -1 : 1, x = s * (48 + R() * 30), z = (R() - 0.5) * 120; if (Math.abs(z) > 7) tuft.push({ x, y: h(x, z) - 0.03, z, s: 0.6 + R() * 0.8, ry: R() * 6 }); }
+    this.terrain.ground(trees, 2, 0.5); this.add(new Forest('spruce', trees, { near: 26 }).group); this.add(new Forest('bush', bush, { near: 22 }).group); this.add(rocks(rk)); this.add(rocks(big, { c: 0x6e726c, moss: 0.1, seed: 7 })); this.add(scatter(tuftGeo('dry', 1), tuft));
+    this.add(new GrassRing(this.terrain, { mask: (x, z, y) => [Math.abs(x) > 48 && y < 8 && Math.abs(z) > 5 ? 0.7 * fbm(x * 0.1, z * 0.1) + 0.3 : 0, 0.8, 0.4], height: 0.34 }).group);
+    const mist = []; for (let i = 0; i < 46; i++) mist.push({ x: (R() - 0.5) * 66, y: WATER + 1 + R() * 9, z: (R() - 0.5) * 360, s: 0.6 + R() * 1.1 }); this.add(mistBank(mist, { color: 0xc8d4d0, opacity: 0.20, size: 20 }));
 
     this._bridge(R);
     this._banks(R);
 
     // 玩家（桥上坐标系）
-    this.me = new Soldier({ kind: 'red', seed: 7, uniform: 0x5f6b6c, douli: false, rifle: false });
-    // 背大刀
-    const blade = new THREE.Group(); blade.add(mesh(new THREE.BoxGeometry(0.06, 0.7, 0.012), M(0xb0b4b8, { metalness: 0.8, roughness: 0.3 }), 0, 0.2, 0)); blade.add(mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.25, 6), M(0x3a2010), 0, -0.25, 0));
-    blade.add(mesh(new THREE.BoxGeometry(0.12, 0.3, 0.01), M(0xc01818), 0, -0.45, 0));
-    blade.position.set(-0.1, 0.32, -0.2); blade.rotation.z = 0.5; this.me.torso.add(blade);
+    this.me = new Soldier({ kind: 'red', seed: 7, uniform: 0x5b696d, face: 'shigen', near: 4, rifle: false, wet: 0.35, gear: { sword: 1, nades: 1, bandolier: 1 } });
     this.bridge.add(this.me.root);
     this.player = { pos: new THREE.Vector3(), hp: 100, stamina: 100, maxStamina: 100, lastHurt: 99, moving: false, yaw: Math.PI / 2 };
     this.player.hurt = (d, c) => this.hurtMe(d, c);
@@ -82,13 +74,13 @@ export default class Luding extends Level {
     // 其他突击队员
     this.mates = [];
     [0, 1, 3, 4, 2].forEach((ln, i) => {
-      const s = new Soldier({ kind: 'red', seed: 400 + i, douli: false, rifle: false });
+      const s = new Soldier({ kind: 'red', seed: 400 + i, near: 2.5, wet: 0.35, rifleMode: 'back', gear: i % 2 ? { sword: 1, nades: 1 } : { bandolier: 1, nades: 1, sword: 1 }, rifle: false });
       this.bridge.add(s.root);
       this.mates.push({ s, x: -HALF + 2 - i * 3.5, lane: ln, sp: 1.0 + R() * 0.35, pause: 0, hug: false });
     });
     // 铺板的后续部队（包括一班）
     this.layers = [];
-    for (let i = 0; i < 4; i++) { const s = new Soldier({ kind: 'red', seed: 450 + i, douli: true }); this.bridge.add(s.root); this.layers.push({ s, off: i }); }
+    for (let i = 0; i < 4; i++) { const s = new Soldier({ kind: 'red', seed: 450 + i, near: 1.5 }); this.bridge.add(s.root); this.layers.push({ s, off: i }); }
     this.boardsLaid = -HALF + 12;
 
     // 敌军火力
@@ -97,86 +89,67 @@ export default class Luding extends Level {
     this.fireOn = false; this.fireT = 0;
     this.sway = 0; this.gust = 0; this.gustT = 6;
     this.cpX = -HALF + 4;
-    this.phase = 0;
+    this.phase = 0; this.extras = [this.me, ...this.mates.map(m => m.s)];
     this.checkpoint(true);
     // 相机初始
     camera.position.set(-HALF - 6, 4, 0);
   }
   _bridge(R) {
     const b = this.bridge = new THREE.Group(); this.add(b);
-    // 铁链：实例化链环
-    const linkG = new THREE.TorusGeometry(0.085, 0.024, 4, 7); linkG.scale(1.7, 1, 1);
-    const pts = [];
-    const zs = [-1.2, -0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9, 1.2];
-    for (const z of zs) pts.push({ z, dy: 0 });
-    for (const z of [-1.5, 1.5]) { pts.push({ z, dy: 0.95 }); pts.push({ z, dy: 1.35 }); }
-    const step = 0.3, per = Math.ceil(HALF * 2 / step) + 1;
-    const im = new THREE.InstancedMesh(linkG, M(0x2a2826, { metalness: 0.75, roughness: 0.45 }), pts.length * per);
-    const o = new THREE.Object3D(); let k = 0;
-    for (const c of pts) for (let i = 0; i < per; i++) {
-      const x = -HALF + i * step, y = chainY(x) + c.dy + (c.dy ? 0.2 * (1 - (x / HALF) ** 2) : 0);
-      const slope = Math.atan(2 * SAG * x / (HALF * HALF));
-      o.position.set(x, y, c.z); o.rotation.set(i % 2 ? Math.PI / 2 : 0, 0, slope); o.updateMatrix(); im.setMatrixAt(k++, o.matrix);
-    }
-    im.castShadow = true; im.receiveShadow = true; b.add(im);
-    // 扶手链的吊索
-    for (let x = -HALF + 5; x < HALF; x += 5) for (const z of [-1.5, 1.5]) b.add(mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.4, 4), M(0x2a2826, { metalness: 0.7 }), x, chainY(x) + 0.7, z));
-    // 桥板：西端已铺，东端着火
-    this.planks = [];
-    const pm = M(0xffffff, { map: TEX.wood });
+    // 十三根铁链：底链九根，两侧扶手链各两根
+    const curves = [], zs = [-1.2, -0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9, 1.2], rail = (x, dy) => chainY(x) + dy + 0.2 * (1 - (x / HALF) ** 2);
+    for (const z of zs) curves.push({ len: HALF * 2, at: (t) => { const x = -HALF + t * HALF * 2; return new THREE.Vector3(x, chainY(x), z); } });
+    for (const z of [-1.5, 1.5]) for (const dy of [0.72, 1.18]) curves.push({ len: HALF * 2, at: (t) => { const x = -HALF + t * HALF * 2; return new THREE.Vector3(x, rail(x, dy), z); } });
+    b.add(chainLinks(curves, 0.165, 0.050, 0.0155));
+    // 扶手链的吊索与横向铁箍
+    const k = new Kit(3), iron = { c: 0x38322c, l: 'metal', r: 0.6, m: 0.7 };
+    for (let x = -HALF + 2.5; x < HALF; x += 5) { for (const z of [-1.5, 1.5]) { k.cyl(0.013, 0.013, 1.25, { ...iron, seg: 6 }, x, chainY(x) + 0.62, z, 0, 0, (R() - 0.5) * 0.06); k.tube([[x, chainY(x) - 0.03, z], [x, chainY(x) - 0.07, z * 0.86], [x, chainY(x) - 0.05, z * 0.8]], 0.013, { ...iron, seg: 5 }); } k.box(0.06, 0.035, 2.7, iron, x, chainY(x) - 0.075, 0); }
+    b.add(k.mesh());
+    // 桥板：西端已铺，东端着火。每块板厚薄、长短、缝隙都不同
+    this.planks = []; const mats = []; for (let q = 0; q < 6; q++) { const pk = new Kit(50 + q), burnt = q > 3; for (let j = 0; j < 2; j++) pk.box(0.185, 0.055, 2.5 + (pk.R() - 0.5) * 0.35, { c: burnt ? 0x1e1712 : [0x6a5238, 0x5a4630, 0x756046, 0x4e3e2c][q], l: 'wood', j: 0.3 }, (j - 0.5) * 0.195, (pk.R() - 0.5) * 0.02, (pk.R() - 0.5) * 0.2, 0, (pk.R() - 0.5) * 0.04, 0); if (burnt) pk.box(0.30, 0.012, 1.2, { c: 0xff5a10, e: 1.6, l: 'bark', f: (x, y, z) => Math.max(0, Math.sin(x * 60 + z * 21) * Math.sin(z * 37)) }, 0, 0.026, (pk.R() - 0.5) * 0.8); const m = pk.mesh(); mats.push(m.geometry); m.geometry.userData.shared = false; }
+    const pmat = new Kit(1).box(0.1, 0.1, 0.1, {}).mesh().material;
     for (let x = -HALF + 0.4; x < HALF; x += 0.42) {
-      const p = mesh(new THREE.BoxGeometry(0.36, 0.06, 2.6), pm, x, chainY(x) + 0.12, (R() - 0.5) * 0.1);
-      p.rotation.y = (R() - 0.5) * 0.05; p.visible = x < -HALF + 12 || x > HALF - 13; b.add(p); this.planks.push(p);
-      if (x > HALF - 13) p.material = M(0x3a2a1e, { map: TEX.wood });
+      const e = x > HALF - 13, p = mesh(mats[e ? 4 + Math.floor(R() * 2) : Math.floor(R() * 4)], pmat, x, chainY(x) + 0.10, (R() - 0.5) * 0.12);
+      p.rotation.y = (R() - 0.5) * 0.06; p.rotation.z = Math.atan(2 * SAG * x / (HALF * HALF)); p.visible = x < -HALF + 12 || e; b.add(p); this.planks.push(p);
     }
     // 东端火焰
     this.flames = [];
     for (let x = HALF - 12; x < HALF - 0.5; x += 1.3) {
-      const f = FX.addFire(new THREE.Vector3(x, chainY(x) + 0.3, (R() - 0.5) * 1.6), 1.1);
-      f.on = false; f.lx = x; this.flames.push(f);
+      const f = FX.addFire(new THREE.Vector3(x, chainY(x) + 0.12, (R() - 0.5) * 2.0), 1.1);
+      f.on = false; f.lx = x; f.m.forEach(q => q.material.uniforms.uP.value = 0.42); this.flames.push(f);
     }
     this.fireLight = new THREE.PointLight(0xff6a20, 0, 30, 1.5); this.fireLight.position.set(HALF - 6, 1.5, 0); this.fireLight.userData.base = 0; this.add(this.fireLight);
   }
   _banks(R) {
-    const h = this.h;
-    // 桥台
+    const h = this.h, st = { c: 0x7e786c, l: 'stone' };
+    // 桥台与铁桩
     for (const sx of [-1, 1]) {
-      const x0 = sx * (HALF + 3);
-      const pier = mesh(new THREE.BoxGeometry(6, 8, 7), M(0xffffff, { map: TEX.stone }), x0, -4.5, 0); this.add(pier);
-      // 铁桩
-      for (const z of [-1.2, 0, 1.2]) this.add(mesh(new THREE.CylinderGeometry(0.25, 0.3, 1.2, 8), M(0x2a2826, { metalness: 0.7 }), sx * (HALF + 1), -0.1, z));
+      const k = new Kit(sx + 60); const g = new THREE.BoxGeometry(7, 9, 8.4, 8, 10, 10), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = (4.5 - p.getY(i)) / 9; p.setX(i, p.getX(i) - sx * t * 1.6 * (p.getX(i) * sx < 0 ? 1 : 0)); p.setZ(i, p.getZ(i) * (1 + t * 0.12)); } g.computeVertexNormals(); k.add(g, { ...st, f: (x, y, z) => 0.7 + 0.12 * Math.sin(y * 3) + 0.25 * R() }, sx * (HALF + 3.4), -5.0, 0);
+      k.box(7.4, 0.28, 8.8, { c: 0x8c867a, l: 'stone' }, sx * (HALF + 3.4), -0.55, 0);
+      for (const z of [-1.2, -0.6, 0, 0.6, 1.2]) { k.cyl(0.14, 0.17, 1.3, { c: 0x342e28, l: 'metal', r: 0.6, m: 0.7 }, sx * (HALF + 0.7), -0.05, z); k.ball(0.17, { c: 0x342e28, l: 'metal', r: 0.6, m: 0.7 }, sx * (HALF + 0.7), 0.62, z, 1, 0.7, 1); } for (const z of [-1.5, 1.5]) { k.cyl(0.2, 0.24, 2.1, { c: 0x342e28, l: 'metal', r: 0.6, m: 0.7 }, sx * (HALF + 0.5), 0.45, z); }
+      for (const z of [-2.3, 2.3]) { k.box(5.5, 1.1, 0.4, { ...st, c: 0x88827a }, sx * (HALF + 4), 0.05, z); }
+      this.add(k.mesh());
     }
     // 西桥亭
-    const pav = new THREE.Group(); pav.position.set(-HALF - 4, -0.5, 0); this.add(pav);
-    for (const [x, z] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) pav.add(mesh(new THREE.CylinderGeometry(0.2, 0.22, 4, 8), M(0x7a2a1a), x, 2, z));
-    const roof = curvedRoof(5, 2.6, 1.8, 0.8, M(0xffffff, { map: TEX.tile, roughness: 0.8 }), 0.4); roof.position.set(0, 4, 0); pav.add(roof);
-    // 东桥楼：两层城楼，机枪窗口
-    const tw = this.tower = new THREE.Group(); tw.position.set(HALF + 7, -0.5, 0); this.add(tw);
-    tw.add(mesh(new THREE.BoxGeometry(8, 6, 12), M(0xffffff, { map: TEX.stone }), 0, 3, 0));
-    tw.add(mesh(new THREE.BoxGeometry(8.2, 3, 3.4), M(0x2a2420), -0.2, 1.5, 0)); // 门洞
-    const up = house({ w: 11, d: 7, h: 3.2, rise: 2, lit: false }); up.position.set(0.5, 6, 0); up.rotation.y = Math.PI / 2; tw.add(up);
-    this.mgPos = new THREE.Vector3(HALF + 3.2, 7.2, 0);
-    this.mgFlash = mesh(new THREE.SphereGeometry(0.35, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd080 }), 0, 0, 0, false);
-    this.mgFlash.position.copy(this.mgPos); this.mgFlash.visible = false; this.add(this.mgFlash);
+    const pav = pavilion({ w: 5.2, d: 5.0, h: 4.0 }); pav.position.set(-HALF - 6.5, -0.55, 0); this.add(pav);
+    // 东桥楼
+    const tw = this.tower = new THREE.Group(); tw.position.set(HALF + 8, -0.55, 0); tw.add(gateTower({ text: '泸定桥' })); this.add(tw);
+    this.mgPos = new THREE.Vector3(HALF + 3.6, 6.75, 0.4); const bags = new THREE.Group(); for (let i = 0; i < 9; i++) { const q = sack(1 + i % 4); q.position.set(HALF + 4.5, 5.7 + Math.floor(i / 5) * 0.30, -1.6 + (i % 5) * 0.72 + (i > 4 ? 0.3 : 0)); q.rotation.y = Math.PI / 2 + (R() - 0.5) * 0.2; bags.add(q); } this.add(bags);
+    this.mgFlash = mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd080 }), 0, 0, 0, false); this.mgFlash.material.color.multiplyScalar(6); this.mgFlash.position.copy(this.mgPos); this.mgFlash.visible = false; this.add(this.mgFlash);
     this.solidDummy = true;
-    // 东岸城墙
-    for (let z = -70; z <= 70; z += 4) {
-      if (Math.abs(z) < 7) continue;
-      this.add(mesh(new THREE.BoxGeometry(3, 5, 4.05), M(0xffffff, { map: TEX.stone }), HALF + 2, 1.8, z));
-      if ((z / 4) % 2 === 0) this.add(mesh(new THREE.BoxGeometry(1, 1, 1.6), M(0xffffff, { map: TEX.stone }), HALF + 1.2, 4.8, z));
-    }
-    // 东岸县城
-    for (let i = 0; i < 16; i++) {
-      const x = HALF + 14 + R() * 50, z = (R() - 0.5) * 120;
-      if (Math.abs(z) < 8 && x < HALF + 25) continue;
-      const hs = house({ w: 6 + R() * 3, d: 5, h: 3 + R(), lit: false }); hs.position.set(x, h(x, z) - 0.2, z); hs.rotation.y = Math.floor(R() * 4) * Math.PI / 2; this.add(hs);
-    }
+    // 沿江城墙与县城
+    for (const s of [-1, 1]) for (let q = 0; q < 2; q++) { const w = cityWall(34, 5.4, 5 + q); w.position.set(HALF + 3.6, -0.6, s * (23.6 + q * 34)); w.rotation.y = -Math.PI / 2; this.add(w); }
+    for (let i = 0; i < 26; i++) { const x = HALF + 17 + R() * 52, z = (R() - 0.5) * 130; if (Math.abs(z) < 8 && x < HALF + 28) continue; const hs = house({ w: 6.5 + R() * 3, d: 5, h: 3 + R() * 1.4, rise: 1.6, seed: 200 + i, mud: R() < 0.4, clutter: false, disc: false }); hs.position.set(x, h(x, z) - 0.15, z); hs.rotation.y = Math.floor(R() * 4) * Math.PI / 2; this.add(hs); }
+    for (let i = 0; i < 9; i++) { const z = (i < 5 ? -1 : 1) * (12 + R() * 40), x = -HALF - 14 - R() * 30, hs = house({ w: 6.5 + R() * 2, d: 5, seed: 230 + i, mud: true, clutter: i % 2 === 0, thatch: i % 3 === 0 }); hs.position.set(x, h(x, z) - 0.15, z); hs.rotation.y = Math.PI / 2 * (i % 4); this.add(hs); }
+    // 西岸掩体
+    for (let i = 0; i < 34; i++) { const z = (i < 17 ? -1 : 1) * (4.5 + (i % 17) % 9 * 0.82), q = i % 7 === 3 ? crate(0.8, 0.55, 0.6) : sack(1 + i % 5); q.position.set(-HALF - 2.4 + (R() - 0.5) * 0.15, h(-HALF - 2.4, z) + (i % 17 > 8 ? 0.32 : 0.02), z); q.rotation.y = Math.PI / 2 + (R() - 0.5) * 0.3; this.add(q); }
+    this.add(plume(HALF + 30, 2, -34, { h: 90, w: 15, lean: 0.35, top: 0x7a7a78 })); this.add(plume(HALF + 48, 2, 30, { h: 110, w: 18, lean: 0.35, top: 0x7a7a78 }));
     // 城墙上的守敌
     this.enemies = [];
     for (let i = 0; i < 7; i++) {
       const z = (i - 3) * 9 + (R() - 0.5) * 3; if (Math.abs(z) < 7) continue;
       const s = new Soldier({ kind: 'enemy', seed: 600 + i, rifleMode: 'hands' });
-      s.root.position.set(HALF + 1.5, 4.3, z); s.root.rotation.y = -Math.PI / 2; this.add(s.root); this.enemies.push(s);
+      s.root.position.set(HALF + 3.2, 4.25, z); s.root.rotation.y = -Math.PI / 2; this.add(s.root); this.enemies.push(s);
     }
     // 西岸掩护的红军
     this.covers = [];
@@ -189,7 +162,7 @@ export default class Luding extends Level {
     }
     const zhao = S.member('zhao');
     this.zhaoAlive = zhao?.alive;
-    const f1 = flagPole(5); f1.position.set(-HALF - 8, h(-HALF - 8, 5), 5); this.add(f1); this.flag = f1;
+    const f1 = flagPole(7, false, 1.5); f1.position.set(-HALF - 8, h(-HALF - 8, 5), 5); this.add(f1); this.flag = f1;
   }
   laneWorld(x, z) { return new THREE.Vector3(x, chainY(x), z); }
   start() {
@@ -249,7 +222,7 @@ export default class Luding extends Level {
     const moving = Math.abs(this.speed) > 0.1;
     let mode = onPlank || me.local.x > HALF - 0.5 ? (moving ? (scramble ? 'run' : 'walk') : 'crouch') : this.hug || this.slip > 0 ? 'prone' : 'crawl';
     if (burning && moving) mode = 'run';
-    me.update(dt, Math.abs(this.speed) * (mode === 'crawl' ? 1.3 : 1), this.failed ? 'dead' : mode);
+    me.update(dt, Math.abs(this.speed) * (mode === 'crawl' ? 0.9 : 1), this.failed ? 'dead' : mode);
     me.root.position.copy(me.local); me.root.rotation.y = Math.PI / 2;
     if (mode === 'prone' || mode === 'crawl') me.root.position.y += 0.02;
     if (moving && Math.random() < dt * 3 && !onPlank) Audio.sfx('chain');

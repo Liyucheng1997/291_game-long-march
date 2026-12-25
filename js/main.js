@@ -1,5 +1,5 @@
 // 主流程：标题 → 日记 → 关卡 → 结算 → 地图行军 → 下一关
-import { THREE, renderer, scene, camera, composer, grade, input, clock, lockPointer, setEnv, sky, followShadow } from './core.js';
+import { THREE, renderer, scene, camera, composer, grade, input, clock, lockPointer, setEnv, sky, followShadow, adaptive, Q } from './core.js';
 import { UI, wait } from './ui.js';
 import { Audio, Music } from './audio.js';
 import { FX } from './fx.js';
@@ -7,8 +7,13 @@ import { S, CHAPTERS } from './state.js';
 import { TitleScene } from './title.js';
 import { MapScreen } from './map.js';
 import './testkit.js';
+import { loadCache } from './cache.js';
 
 FX.init(); FX.attach();
+
+const QN = { high: '高', mid: '中', low: '低' };
+/** 切换画质：分辨率与阴影立即生效，草木密度从下一章开始生效 */
+function cycleQ(b) { const L = ['high', 'mid', 'low']; Q.set(L[(L.indexOf(Q.level) + 1) % 3]); b.textContent = '画质 · ' + QN[Q.level]; if (Game.playing) UI.toast('草木密度在进入下一章时生效'); }
 
 const Game = window.G = {
   level: null, scene3d: null, chapterIndex: 0, paused: false, playing: false,
@@ -23,12 +28,15 @@ const Game = window.G = {
     // 章首日记
     if (!restart && mod.diary) { await UI.fade(0, 0.3); Music.play(mod.music || 'calm'); await UI.diary(mod.diary(S), { stamp: meta.no }); await UI.fade(1, 0.3); }
     FX.reset();
+    const T0 = performance.now(), tm = this.loadTimes = {}; const mark = (k) => { tm[k] = Math.round(performance.now() - T0); };
     const L = new mod.default(this, meta);
     this.level = L;
-    L.build();
+    L.build(); mark('build');
     UI.chapter(meta.no, meta.title, `${meta.date} · ${meta.place}`);
     // 预编译着色器，避免开场卡顿
-    renderer.compile(scene, camera);
+    L.prewarm(); mark('prewarm');
+    if (L.player?.pos) followShadow(L.player.pos);
+    L.update?.(0.001); renderer.compile(scene, camera); mark('compile'); composer.render(); mark('render');
     input.enabled = true;
     UI.hud(true);
     this.playing = true;
@@ -97,6 +105,7 @@ const Game = window.G = {
         ${hasSave && S.run && S.run.chapter > 0 && S.run.chapter < CHAPTERS.length ? `<button class="btn" id="cont">继续 · ${CHAPTERS[S.run.chapter].title}</button>` : ''}
         <button class="btn" id="chapters">选择章节</button>
         <button class="btn" id="help">操作说明</button>
+        <button class="btn" id="quality">画质 · ${QN[Q.level] || '高'}</button>
       </div></div>
       <div class="foot">建议使用电脑版 Chrome / Edge，佩戴耳机 · 鼠标点击画面可锁定视角，Esc 暂停</div></div>`);
     UI.loaded();
@@ -104,6 +113,7 @@ const Game = window.G = {
     o.querySelector('#newgame').onclick = () => { Audio.init(); Audio.sfx('ui'); S.newRun(); this.prologue(); };
     o.querySelector('#cont')?.addEventListener('click', () => { Audio.init(); Audio.sfx('ui'); this.startChapter(S.run.chapter); });
     o.querySelector('#chapters').onclick = () => { Audio.init(); Audio.sfx('ui'); this.chapterSelect(unlocked); };
+    o.querySelector('#quality').onclick = (e) => { Audio.init(); Audio.sfx('ui'); cycleQ(e.target); };
     o.querySelector('#help').onclick = () => { Audio.init(); Audio.sfx('ui'); this.help(() => this.showTitle()); };
     document.addEventListener('mousedown', () => Audio.init(), { once: true });
   },
@@ -154,7 +164,9 @@ const Game = window.G = {
       <button class="btn small" id="cp">回到检查点</button>
       <button class="btn small" id="restart">重新开始本章</button>
       <button class="btn small" id="help">操作说明</button>
+      <button class="btn small" id="quality">画质 · ${QN[Q.level] || '高'}</button>
       <button class="btn small" id="title">回到标题</button></div>`);
+    o.querySelector('#quality').onclick = (e) => cycleQ(e.target);
     o.querySelector('#resume').onclick = () => this.resume();
     o.querySelector('#cp').onclick = () => { this.resume(); this.level.restoreCheckpoint?.(); };
     o.querySelector('#restart').onclick = () => { this.paused = false; this.startChapter(this.chapterIndex, true); };
@@ -190,7 +202,7 @@ document.addEventListener('pointerlockchange', () => {
 
 function frame() {
   requestAnimationFrame(frame);
-  let dt = Math.min(clock.getDelta(), 0.05);
+  const raw = clock.getDelta(); let dt = Math.min(raw, 0.05); if (Game.playing && !Game.paused) adaptive(raw);
   grade.uniforms.uTime.value += dt;
   if (Game.level && Game.playing && !Game.paused) Game.level.update(dt);
   else if (Game.scene3d) Game.scene3d.update(dt);
@@ -201,12 +213,12 @@ function frame() {
 // 调试：?ch=3 直接进入章节
 (async () => {
   const q = new URLSearchParams(location.search);
-  await wait(50);
+  await loadCache();
   if (q.has('ch')) {
     const i = +q.get('ch'); S.newRun(); presetForChapter(i); UI.loaded();
     Game.startChapter(i, q.has('nodiary'));
   } else if (q.has('viewer')) {
-    const { Viewer } = await import('./viewer.js'); UI.loaded(); Game.scene3d = new Viewer(); window.V = Game.scene3d;
+    const { Viewer } = await import('./viewer.js'); UI.loaded(); Game.scene3d = new Viewer(q.get('viewer')); window.V = Game.scene3d;
   } else if (q.has('map')) {
     S.newRun(); UI.loaded(); const mp = new MapScreen(Game); await mp.march(+q.get('map'), +q.get('map') + 1); mp.dispose();
   } else {

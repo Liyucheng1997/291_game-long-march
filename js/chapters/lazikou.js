@@ -1,8 +1,8 @@
 // 第六章 · 突破腊子口（1935年9月17日 夜）
 import { THREE, camera, setEnv, fbm, ridged, rng, input, clamp, damp, followShadow, lockPointer } from '../core.js';
 import { Level } from '../level.js';
-import { Terrain, Water, farRing } from '../world.js';
-import { Soldier, VEG, vegMat, instanced, M, mesh, TEX } from '../models.js';
+import { Terrain, Water, farRing, mountain, GrassRing, mistBank, terrainMat } from '../world.js';
+import { Soldier, Forest, rocks, rockGeo, scatter, tuftGeo, blockhouse, grenade, sack, Kit, M, mesh } from '../models.js';
 import { FX } from '../fx.js';
 import { UI, wait } from '../ui.js';
 import { Audio, Music } from '../audio.js';
@@ -20,59 +20,46 @@ const WALLZ = -30, TOP = 36, BH = new THREE.Vector3(-4.2, 0, 9); // 碉堡
 export default class Lazikou extends Level {
   build() {
     setEnv({
-      sky: { top: 0x05080f, horizon: 0x18202e, bottom: 0x080a0e, stars: 1, clouds: 0.3, cloudColor: 0x202838, sunColor: 0xdde6ff, moon: true, sunSize: 1.6 },
-      sunDir: [-0.35, 0.6, -0.7], sunLight: 0x9aaee0, sunI: 1.8, hemiSky: 0x4a5a88, hemiGround: 0x2a2620, hemiI: 1.2,
-      fog: { color: 0x1a2438, near: 30, far: 260 }, exposure: 1.5,
-      grade: { sat: 0.8, contrast: 1.1, vignette: 0.55, tint: 0xdde6ff }, bloom: { strength: 0.9, threshold: 0.55, radius: 0.6 },
+      sky: { top: 0x08112a, horizon: 0x24385c, bottom: 0x080a0e, stars: 1, clouds: 0.30, cloudColor: 0x4a5a80, cloudDark: 0x101828, sunColor: 0xd4e0ff, moon: true, sunSize: 2.2, glow: 0.4 },
+      sunDir: [0.30, 0.62, -0.72], sunLight: 0xa0b8f0, sunI: 2.0, hemiSky: 0x6484c8, hemiGround: 0x2a2620, hemiI: 1.0, env: 2.8,
+      fog: { color: 0x18263e, density: 0.0060, falloff: 0.03, base: 0, sun: 0.35, sunColor: 0x8098c8 }, exposure: 1.85, rays: 0.3, smoke: 0x646c7c,
+      grade: { sat: 0.98, contrast: 1.14, vignette: 0.40, tint: 0xf0f4ff, shadow: 0x02040a }, bloom: { strength: 0.40, threshold: 0.95, radius: 0.7 }, shadow: 40,
     });
     const R = rng(123);
+    const cl = (z, q) => (fbm(z * 0.09 + q, q, 3) - 0.5) * 3.4 * clamp(Math.abs(z - 8) / 8 - 0.7, 0, 1); // 崖线起伏（碉堡一带保持笔直）
     const h = this.h = (x, z) => {
-      // 山谷：南面开阔，北面收窄成峡口
-      let y = fbm(x * 0.05, z * 0.05) * 1.5;
-      const creek = Math.exp(-(x * x) / 10) * 1.6;
-      y -= creek;
-      // 西侧高台（悬崖）：x<-8 且 z>WALLZ
+      let y = fbm(x * 0.05, z * 0.05) * 1.5; y -= Math.exp(-(x * x) / 10) * 1.6;
       const n = fbm(x * 0.2, z * 0.2) * 3;
-      if (x < -7.5 && z > WALLZ + 0.8) y = TOP + ridged(x * 0.03, z * 0.03) * 6 + n;
-      // 碉堡上方的一道石梁（从崖顶摸下来）
+      if (x < -7.5 + cl(z, 1) && z > WALLZ + 0.8) y = TOP + ridged(x * 0.03, z * 0.03) * 6 + n;
       if (x < -7.5 && x > -16 && z > 3 && z < 13) y = 14 + n * 0.3 + Math.max(0, -12 - x) * 3;
-      // 东侧高台
-      if (x > 7.5 && z > -8) y = TOP + 6 + ridged(x * 0.03 + 3, z * 0.03) * 14 + n;
-      // 远处两侧山
-      y += Math.max(0, Math.abs(x) - 45) * 1.2;
+      if (x > 7.5 + cl(z, 2) && z > -8) y = TOP + 6 + ridged(x * 0.03 + 3, z * 0.03) * 14 + n;
+      y += Math.max(0, Math.abs(x) - 45) * 1.2 + mountain(x, z, 0.02, 4) * Math.max(0, Math.abs(x) - 30) * 0.25;
       return y;
     };
-    this.terrain = new Terrain({ size: 160, sizeZ: 260, seg: 220, segZ: 340, cz: -20, height: h, jitter: 0.12, color: (x, z, y, s) => {
-      if (s > 0.5) return 0x5a5650;
-      if (y > TOP - 4) return fbm(x * 0.1, z * 0.1) > 0.5 ? 0x3e4a32 : 0x4a4a3c;
-      return y < -0.8 ? 0x4a4438 : 0x4a5238;
-    } });
+    this.terrain = new Terrain({ size: 160, sizeZ: 260, seg: 260, segZ: 420, cz: -20, height: h, waterY: -0.9, layers: ['grass', 'dirt', 'rock', 'gravel'], surf: (x, z, y, s) => {
+      const n = fbm(x * 0.1, z * 0.1); if (y < -0.45) return [0, 0.2, 0.4, 1, 0.9, 0.9, 0.9]; if (s > 0.22) return [0.1, 0, 1.6, 0]; const p = Math.exp(-((x + 8 + (z + 70) * 0.05) ** 2) / 9) * (z < WALLZ ? 1 : 0); return [1 - p * 0.8, 0.25 + n * 0.6 + p, y > TOP - 4 && n > 0.58 ? 0.8 : 0, 0.1];
+    } }).selfShadow();
     this.add(this.terrain.mesh);
-    this.add(farRing({ inner: 140, outer: 1200, cz: -20, height: (x, z, r) => ridged(x * 0.005, z * 0.005) * 200 * Math.min(1, (r - 140) / 250) + 40, color: () => 0x1a2028 }));
-    this.water = new Water({ w: 8, d: 260, z: -20, y: -0.9, deep: 0x0c1418, shallow: 0x1a2a30, sky: 0x2a3a50, foam: 0x8aa0b0, foamAmt: 0.7, flow: [0, -2.5], amp: 0.05, opacity: 0.95 });
+    this.add(farRing({ inner: 138, outer: 1800, cz: -20, height: (x, z, r) => mountain(x, z, 0.0024, 6) * 420 * Math.min(1, (r - 130) / 300) + 46 * Math.min(1, (r - 130) / 60), surf: (x, z, y, s) => { const sn = clamp((y - 260) / 60, 0, 1); return [1 - sn, 0.1, s > 0.32 ? 1.2 : 0.1, sn * 2]; }, forest: 0.85 }));
+    this.water = new Water({ w: 9, d: 260, z: -20, y: -0.9, seg: 24, terrain: this.terrain, deep: 0x070e12, shallow: 0x1c2c30, foam: 0xa0b4c4, foamAmt: 0.9, flow: [0, -3.2], amp: 0.05, clarity: 1.2, rough: 1.2, sunK: 0.4 }); this.water.uniforms.uLight.value = 0.5;
     this.add(this.water.mesh); this.waterY = -0.9;
-    // 植被
-    const pines = [], rocks = [];
-    for (let i = 0; i < 900; i++) {
-      const x = -75 + R() * 150, z = -140 + R() * 250, y = h(x, z);
-      if (Math.abs(x) < 3.5) continue;
-      if (x > -34 && x < -2 && z > WALLZ - 16 && z < WALLZ + 3) continue;
-      if (Math.abs(x) < 7 && z > -8) continue;
-      if (R() < 0.7) pines.push({ x, y: y - 0.3, z, s: 0.8 + R() * 0.7, ry: R() * 6 }); else rocks.push({ x, y: y - 0.2, z, s: 0.5 + R(), ry: R() * 6 });
-    }
-    this.add(instanced(VEG.pine(61), vegMat(), pines));
-    this.add(instanced(VEG.rock(62, 0x5a5650), vegMat(), rocks));
+    // 林木、溪石与贴壁的危岩
+    const pines = [], rk = [], cliff = [], stream = [], tuft = [], onWall = (x, z) => x > -34 && x < -2 && z > WALLZ - 16 && z < WALLZ + 3;
+    for (let i = 0; i < 1100; i++) { const x = -75 + R() * 150, z = -140 + R() * 250, y = h(x, z); if (Math.abs(x) < 3.5 || onWall(x, z) || Math.abs(x) < 7 && z > -8 || (x > -17 && x < -6 && z > 1 && z < 15)) continue; if (this.slope?.(x, z) || (Math.abs(x) > 5.5 && Math.abs(x) < 11 && z > WALLZ - 2)) continue; if (R() < 0.74) pines.push({ x, y: y - 0.25, z, s: 0.8 + R() * 0.7, ry: R() * 6 }); else rk.push({ x, y: y - 0.2, z, s: 0.4 + R() * 1.1, ry: R() * 6 }); }
+    for (let i = 0; i < 190; i++) { const z = -140 + R() * 250, s = R() < 0.5 ? -1 : 1; stream.push({ x: s * (1.6 + R() * 2.4), y: h(s * 3, z) - 0.5 + R() * 0.2, z, s: 0.2 + R() * 0.7, ry: R() * 6 }); }
+    for (let i = 0; i < 120; i++) { const s = i % 2 ? -1 : 1, z = s < 0 ? WALLZ + 6 + R() * 130 : -6 + R() * 110, y = 2 + R() * (TOP - 6); if (s < 0 && z > -2 && z < 18) continue; const x = s * 7.5 + cl(z, s < 0 ? 1 : 2) + s * (0.9 + R() * 0.8); cliff.push({ x, y, z, s: 1.6 + R() * 2.6, ry: R() * 6, rz: (R() - 0.5) * 0.5 }); }
+    for (let i = 0; i < 26; i++) { const x = R() < 0.5 ? -29 - R() * 9 : -9.5 - R() * 2.0, y = R() * (TOP + 1); cliff.push({ x, y, z: WALLZ + 0.9 + R() * 0.5, s: 1.4 + R() * 1.6, ry: R() * 6 }); }
+    for (let i = 0; i < 600; i++) { const x = (R() - 0.5) * 60, z = -130 + R() * 100, y = h(x, z); if (Math.abs(x) > 4) tuft.push({ x, y: y - 0.04, z, s: 0.6 + R() * 0.8, ry: R() * 6 }); }
+    this.terrain.ground(pines, 2, 0.5); this.add(new Forest('spruce', pines, { near: 28 }).group); this.add(rocks(rk)); this.add(rocks(stream, { c: 0x6a6c68, seed: 7, moss: 0.2 })); this.add(rocks(cliff, { c: 0x7c766a, seed: 31, moss: 0.25, flat: 0.95 })); this.add(scatter(tuftGeo('dry', 1), tuft));
+    this.add(new GrassRing(this.terrain, { mask: (x, z, y) => [y < -0.4 || Math.abs(x) > 6 && z > WALLZ && y < 10 ? 0 : 0.35 + fbm(x * 0.12, z * 0.12) * 0.8, 0.85, 0.45], height: 0.36 }).group);
+    const mist = []; for (let i = 0; i < 50; i++) mist.push({ x: (R() - 0.5) * 40, y: 0.6 + R() * 4, z: -130 + R() * 200, s: 0.7 + R() }); this.add(mistBank(mist, { color: 0x5870a0, opacity: 0.13, size: 13 }));
     // 木桥与碉堡
-    const bridge = new THREE.Group(); bridge.position.set(0, 0.6, 12); this.add(bridge);
-    bridge.add(mesh(new THREE.BoxGeometry(12, 0.25, 2.2), M(0xffffff, { map: TEX.wood }), 0, 0, 0));
-    for (const z of [-1, 1]) bridge.add(mesh(new THREE.BoxGeometry(12, 0.08, 0.08), M(0x4a3420), 0, 0.9, z));
-    const bh = this.bh = new THREE.Group(); bh.position.copy(BH); bh.position.y = h(BH.x, BH.z); this.add(bh);
-    bh.add(mesh(new THREE.CylinderGeometry(3, 3.3, 6, 12, 1, true), M(0xffffff, { map: TEX.stone, side: THREE.DoubleSide }), 0, 3, 0));
-    bh.add(mesh(new THREE.CircleGeometry(3, 12).rotateX(-Math.PI / 2), M(0x2a2622), 0, 0.2, 0));
-    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; if (i % 2) continue; bh.add(mesh(new THREE.BoxGeometry(0.9, 0.7, 0.6), M(0xffffff, { map: TEX.stone }), Math.cos(a) * 3, 6.3, Math.sin(a) * 3)); }
+    const bk = new Kit(7); for (let i = 0; i < 26; i++) bk.box(0.42, 0.10, 2.3 + (R() - 0.5) * 0.2, { c: 0x5a452f, l: 'wood', j: 0.4 }, -5.7 + i * 0.455, 0.66 + (R() - 0.5) * 0.03, 12, 0, (R() - 0.5) * 0.05, 0); for (const z of [-0.8, 0.8]) bk.cyl(0.17, 0.19, 12.4, { c: 0x4e3c2a, l: 'bark' }, 0, 0.46, 12 + z, 0, 0, Math.PI / 2); for (const z of [-1.08, 1.08]) { bk.cyl(0.035, 0.04, 12, { c: 0x5a452f, l: 'wood' }, 0, 1.55, 12 + z, 0, 0, Math.PI / 2); for (let x = -5.6; x < 6; x += 1.4) bk.cyl(0.04, 0.05, 1.0, { c: 0x5a452f, l: 'wood' }, x, 1.08, 12 + z); } for (const x of [-2.2, 2.2]) for (const z of [-0.8, 0.8]) bk.cyl(0.12, 0.14, 2.4, { c: 0x43352a, l: 'bark' }, x, -0.7, 12 + z, 0, 0, x * 0.05); this.add(bk.mesh());
+    const bh = this.bh = new THREE.Group(); bh.position.copy(BH); bh.position.y = h(BH.x, BH.z); this.add(bh); bh.add(blockhouse(3, 6));
+    for (let i = 0; i < 16; i++) { const a = -1.5 + i * 0.16, q = sack(1 + i % 4); q.position.set(Math.cos(a) * 4.6, (i % 2) * 0.28 + 0.1, Math.sin(a) * 4.6); q.rotation.y = -a + Math.PI / 2; bh.add(q); }
     this.slits = [];
-    for (let i = 0; i < 4; i++) { const a = -0.2 + i * 0.5; const s = mesh(new THREE.BoxGeometry(0.15, 0.25, 0.8), M(0x1a0800, { emissive: 0xff8020, ei: 0 }), Math.cos(a) * 3.05, 3.5, Math.sin(a) * 3.05, false); s.rotation.y = -a; bh.add(s); this.slits.push(s); }
-    this.bhLight = new THREE.PointLight(0xffa040, 0, 25, 1.6); this.bhLight.position.set(BH.x + 3, 4, BH.z); this.bhLight.userData.base = 0; this.add(this.bhLight);
+    for (let i = 0; i < 4; i++) { const a = -0.2 + i * 0.5; const s = mesh(new THREE.BoxGeometry(0.15, 0.25, 0.8), M(0x1a0800, { emissive: 0xff8020, ei: 0 }), Math.cos(a) * 3.22, 3.5, Math.sin(a) * 3.22, false); s.rotation.y = -a; bh.add(s); this.slits.push(s); }
+    this.bhLight = new THREE.PointLight(0xffa040, 0, 25, 1.8); this.bhLight.position.set(BH.x + 3, 4, BH.z); this.bhLight.userData.base = 0; this.add(this.bhLight);
     // 碉堡里的敌兵（从顶上能看见）
     this.bhMen = [];
     for (let i = 0; i < 3; i++) { const s = new Soldier({ kind: 'enemy', seed: 900 + i, rifleMode: 'hands' }); s.root.position.set(Math.cos(i * 2) * 1.5, 0.2, Math.sin(i * 2) * 1.5); s.root.rotation.y = 1.2; bh.add(s.root); this.bhMen.push(s); }
@@ -82,44 +69,43 @@ export default class Lazikou extends Level {
     // 照明弹
     this.flare = { t: 0, on: false, next: 14, pos: new THREE.Vector3(), vy: 0 };
     this.flareLight = new THREE.PointLight(0xfff0d0, 0, 160, 1.2); this.add(this.flareLight);
-    this.flareMesh = mesh(new THREE.SphereGeometry(0.25, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), 0, -100, 0, false); this.add(this.flareMesh);
+    this.flareMesh = mesh(new THREE.SphereGeometry(0.25, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(14, 13, 11) }), 0, -100, 0, false); this.add(this.flareMesh);
     this.spotted = 0;
     // 攀岩：岩点
-    this.holds = [];
     const HX0 = -22, HX1 = -12;
-    for (let y = 1.2; y < TOP - 0.5; y += 1.05) {
-      for (let x = HX0; x <= HX1; x += 1.3) {
-        if (R() < 0.35) continue;
-        const hx = x + (R() - 0.5) * 0.7, hy = y + (R() - 0.5) * 0.4;
-        this.holds.push(new THREE.Vector3(hx, hy, WALLZ - 0.35));
-      }
-    }
-    // 保证有一条可达路线
-    let cx = -17;
-    for (let y = 1.2; y < TOP; y += 1.2) { cx = clamp(cx + (R() - 0.5) * 2, HX0 + 1, HX1 - 1); if (!this.holds.some(p => Math.hypot(p.x - cx, p.y - y) < 1.2)) this.holds.push(new THREE.Vector3(cx, y, WALLZ - 0.35)); }
-    const holdG = new THREE.DodecahedronGeometry(0.2, 0); holdG.scale(1.3, 0.7, 1);
-    this.add(instanced(holdG, M(0x8a8478, { flat: true }), this.holds.map(p => ({ x: p.x, y: p.y, z: p.z + 0.12, s: 1, ry: R() * 3 }))));
-    // 岩壁
-    const wallG = new THREE.PlaneGeometry(18, TOP + 2, 36, 76); const wp = wallG.attributes.position;
-    for (let i = 0; i < wp.count; i++) { const x = wp.getX(i), y = wp.getY(i); wp.setZ(i, fbm(x * 0.5 + 3, y * 0.5) * 0.9 - 0.45 + fbm(x * 2, y * 2) * 0.2); }
-    wallG.computeVertexNormals();
-    const wall = new THREE.Mesh(wallG, new THREE.MeshStandardMaterial({ color: 0x5e5a52, flatShading: true, roughness: 0.95 }));
-    wall.position.set(-17, TOP / 2 - 0.5, WALLZ + 0.1); wall.rotation.y = Math.PI; wall.receiveShadow = true; this.add(wall);
+    const layout = (seed) => {
+      const Q = rng(seed), L = [];
+      for (let y = 1.2; y < TOP - 0.5; y += 1.05) for (let x = HX0; x <= HX1; x += 1.3) { if (Q() < 0.35) continue; L.push(new THREE.Vector3(x + (Q() - 0.5) * 0.7, y + (Q() - 0.5) * 0.4, WALLZ - 0.35)); }
+      let cx = -17; for (let y = 1.2; y < TOP; y += 1.2) { cx = clamp(cx + (Q() - 0.5) * 2, HX0 + 1, HX1 - 1); if (!L.some(p => Math.hypot(p.x - cx, p.y - y) < 1.2)) L.push(new THREE.Vector3(cx, y, WALLZ - 0.35)); }
+      return L;
+    };
+    // 用与操作完全相同的规则搜索：从任何能到达的岩点出发，都必须还能爬到崖顶
+    const solvable = (L) => {
+      this.holds = L; const dirs = [[0, 1], [0, -1], [1, 0.25], [-1, 0.25]], to = L.map((_, i) => dirs.map(d => this.pickHold(i, d[0], d[1])).filter(j => j >= 0)), s0 = this.startHold(), seen = new Set([s0]), q = [s0];
+      while (q.length) for (const j of to[q.pop()]) if (!seen.has(j)) { seen.add(j); q.push(j); }
+      const up = new Set([...seen].filter(i => L[i].y > TOP - 1.8)); if (!up.size) return false; let grew = true; while (grew) { grew = false; for (const i of seen) if (!up.has(i) && to[i].some(j => up.has(j))) { up.add(i); grew = true; } } return up.size === seen.size;
+    };
+    for (let seed = 1; seed < 400 && !solvable(layout(seed)); seed++);
+    this.add(rocks(this.holds.map(p => ({ x: p.x, y: p.y, z: p.z + 0.14, s: 1, sx: 0.27, sy: 0.17, sz: 0.24, ry: R() * 3 })), { c: 0xa39c8c, seed: 3, moss: 0, flat: 0.85, res: 0.16 }));
+    // 岩壁：层理、裂隙与小檐
+    const nx = 110, ny = 230, wp = [], wn = [], ww = [], wc = [], wi = [], wz = (x, y) => { const f = fbm(x * 0.5 + 3, y * 0.5) * 0.9 - 0.45 + fbm(x * 2, y * 2) * 0.2, st = (fbm(x * 0.4, y * 2.4, 3) - 0.5) * 0.30, cr = -Math.pow(1 - Math.abs(fbm(x * 0.7 + 8, y * 0.22, 3) * 2 - 1), 9) * 0.45; return -(f + st) * 0.8 - cr * 0.6; };
+    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const x = -26.5 + i / nx * 19, y = -1.5 + j / ny * (TOP + 3), e = 0.1; const gx = (wz(x + e, y) - wz(x - e, y)) / (2 * e), gy = (wz(x, y + e) - wz(x, y - e)) / (2 * e), l = Math.hypot(gx, gy, 1); wp.push(x, y, WALLZ + 0.12 + wz(x, y)); wn.push(gx / l, gy / l, -1 / l); ww.push(0.05 + Math.max(0, gy) * 0.3, 0, 1, 0); const o = 0.82 + 0.3 * fbm(x * 0.8, y * 0.8); wc.push(o, o, o); if (i < nx && j < ny) { const a = j * (nx + 1) + i; wi.push(a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2); } }
+    const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)); wg.setAttribute('normal', new THREE.Float32BufferAttribute(wn, 3)); wg.setAttribute('aW', new THREE.Float32BufferAttribute(ww, 4)); wg.setAttribute('color', new THREE.Float32BufferAttribute(wc, 3)); wg.setIndex(wi); const wall = new THREE.Mesh(wg, terrainMat(['grass', 'dirt', 'rock', 'gravel'], { scale: [2, 2, 4.2, 2] })); wall.receiveShadow = wall.castShadow = true; this.add(wall);
+    const wt = []; for (let i = 0; i < 90; i++) { const x = -25 + R() * 16, y = 1 + R() * TOP; wt.push({ x, y, z: WALLZ + 0.02 + wz(x, y), s: 0.35 + R() * 0.5, ry: R() * 6, rx: -0.5 }); } this.add(scatter(tuftGeo('dry', 2), wt));
     // 两处歇脚的岩台
-    this.ledges = [12.5, 24.5].map(y => { const l = mesh(new THREE.BoxGeometry(5, 0.4, 1.2), M(0x6a665c, { flat: true }), -17, y - 0.3, WALLZ - 0.6); this.add(l); return { y, x0: -19.5, x1: -14.5 }; });
+    this.ledges = [12.5, 24.5].map(y => { this.add(rocks([-19.2, -17.6, -16.0, -14.8].map((x, i) => ({ x, y: y - 0.62, z: WALLZ - 0.02, s: 1, sx: 1.2, sy: 0.55, sz: 0.62, ry: i * 0.12 })), { c: 0x8a8274, seed: 41, moss: 0.4, flat: 0.7 })); return { y, x0: -19.5, x1: -14.5 }; });
     // "云贵川"：在前面攀爬的苗族小战士 + 垂下的绳子
-    this.miao = new Soldier({ kind: 'red', seed: 5, rifle: false, douli: false, scale: 0.88 }); this.add(this.miao.root);
-    const ropeG = new THREE.CylinderGeometry(0.02, 0.02, 1, 5); ropeG.translate(0, -0.5, 0);
-    this.rope = mesh(ropeG, M(0x8a7a50), -16, TOP + 0.5, WALLZ - 0.5); this.rope.visible = false; this.add(this.rope);
+    this.miao = new Soldier({ kind: 'red', seed: 5, rifle: false, near: 2, scale: 0.92, face: { age: 0.1, gaunt: 0.4, child: 0.55, noseW: 1.1, seed: 13 }, gear: { bandolier: 1, nades: 1 } }); this.add(this.miao.root); this.extras = [this.miao];
+    const rk2 = new Kit(9); rk2.cyl(0.02, 0.02, 1, { c: 0xa08c5c, l: 'straw', seg: 7 }, 0, -0.5, 0); this.rope = mesh(rk2.geometry(), rk2.mesh().material, -16, TOP + 0.5, WALLZ - 0.5); this.rope.visible = false; this.add(this.rope);
     // 落石
     this.rocksFalling = [];
-    this.rockG = new THREE.DodecahedronGeometry(0.45, 0);
+    this.rockG = rockGeo(2);
     this.nextRock = 5;
     // 手榴弹
     this.grenades = []; this.hits = 0; this.nades = 6;
     this.trajDots = [];
-    const dotG = new THREE.SphereGeometry(0.1, 6, 4);
-    for (let i = 0; i < 30; i++) { const d = new THREE.Mesh(dotG, new THREE.MeshBasicMaterial({ color: 0xffd060, transparent: true, opacity: 0.8 })); d.visible = false; this.add(d); this.trajDots.push(d); }
+    const dotG = new THREE.SphereGeometry(0.035, 10, 8);
+    for (let i = 0; i < 30; i++) { const d = new THREE.Mesh(dotG, new THREE.MeshBasicMaterial({ color: 0xffc040, transparent: true, opacity: 0.8 })); d.visible = false; this.add(d); this.trajDots.push(d); }
     // 起点
     this.spawnPlayer(-6, -110, 0);
     this.spawnSquad();
@@ -127,7 +113,7 @@ export default class Lazikou extends Level {
     this.grip = 100;
     this.checkpoint(true);
     this.saveExtra = () => ({ stage: this.stage, hold: this.holdIdx });
-    this.loadExtra = (e) => {
+    this.loadExtra = (e = {}) => {
       this.spotted = 0;
       if (e.stage === 'climb') { this.stage = 'climb'; this.grip = 100; this.setHold(e.hold); }
       else if (e.stage === 'top') { this.stage = 'top'; this.nades = Math.max(this.nades, 3); }
@@ -169,7 +155,7 @@ export default class Lazikou extends Level {
     if (f.on) {
       f.t -= dt; f.vy = Math.max(-1.2, f.vy - 14 * dt); f.pos.y += f.vy * dt;
       const k = Math.min(1, (7 - f.t) * 2) * Math.min(1, f.t / 1.5);
-      this.flareLight.position.copy(f.pos); this.flareLight.intensity = 9000 * k;
+      this.flareLight.position.copy(f.pos); this.flareLight.intensity = 2600 * k;
       this.flareMesh.position.copy(f.pos); this.flareMesh.visible = true;
       if (Math.random() < dt * 20) FX.add.emit({ pos: f.pos, count: 1, spread: 0.2, vel: { x: 0, y: -1, z: 0 }, velSpread: 0.5, life: 0.6, size: 0.4, color: 0xffffff, colorEnd: 0xffa040 });
       // 移动就会暴露
@@ -194,7 +180,7 @@ export default class Lazikou extends Level {
     this.objective('攀上绝壁', new THREE.Vector3(-17, TOP, WALLZ), '崖顶');
     UI.special('<span class="k">W A S D</span> 抓向那个方向的岩点<br>停在<b style="font-weight:400;color:#e0b25a">岩台</b>上可以恢复握力<br>听见碎石声——赶紧横着躲开<br><b style="color:#ffd080;font-weight:400">照明弹亮时不要动</b>');
     // 找最低的起始岩点
-    let best = 0; this.holds.forEach((p, i) => { if (p.y < 2 && Math.abs(p.x + 17) < Math.abs(this.holds[best].x + 17)) best = i; });
+    const best = this.startHold();
     this.setHold(best);
     this.customPlayer = true; this.customCamera = true;
     for (const f of this.squad.list) if (!f.dead) { f.state = 'hold'; f.mode = 'idle'; }
@@ -203,18 +189,16 @@ export default class Lazikou extends Level {
     await UI.say('云贵川', '我先上，到顶了放绳子。你踩着我踩过的地方！', 3);
   }
   setHold(i) { this.holdIdx = i; const p = this.holds[i]; this.climbPos = p.clone(); this.player.pos.set(p.x, p.y - 1.6, p.z - 0.05); }
+  /** 起始岩点：最低一排里离正中最近的 */
+  startHold() { let best = -1; this.holds.forEach((p, i) => { if (p.y < 2 && (best < 0 || Math.abs(p.x + 17) < Math.abs(this.holds[best].x + 17))) best = i; }); return best; }
+  /** 从岩点 i 朝 (dx,dy) 能抓到的下一个岩点，没有则返回 -1 */
+  pickHold(i0, dx, dy) {
+    const cur = this.holds[i0]; let best = -1, bs = -1e9;
+    this.holds.forEach((p, i) => { if (i === i0) return; const vx = p.x - cur.x, vy = p.y - cur.y, d = Math.hypot(vx, vy); if (d < 0.5 || d > 2.0) return; const dot = (vx * dx + vy * dy) / d; if (dot < 0.35) return; const sc = dot * 2.2 - d * 0.5; if (sc > bs) { bs = sc; best = i; } });
+    return best;
+  }
   tryReach(dx, dy) {
-    const cur = this.holds[this.holdIdx];
-    let best = -1, bs = -1e9;
-    this.holds.forEach((p, i) => {
-      if (i === this.holdIdx) return;
-      const vx = p.x - cur.x, vy = p.y - cur.y, d = Math.hypot(vx, vy);
-      if (d < 0.5 || d > 2.0) return;
-      const dot = (vx * dx + vy * dy) / d;
-      if (dot < 0.35) return;
-      const sc = dot * 2.2 - d * 0.5;
-      if (sc > bs) { bs = sc; best = i; }
-    });
+    const best = this.pickHold(this.holdIdx, dx, dy);
     if (best < 0) { UI.toast('够不着——换个方向'); return; }
     this.from = this.holds[this.holdIdx].clone(); this.holdIdx = best; this.climbing = 0.45;
     this.grip = Math.max(0, this.grip - 2.5);
@@ -236,7 +220,7 @@ export default class Lazikou extends Level {
     if (ledge) { this.grip = Math.min(100, this.grip + dt * 22); if (!this._ledgeCp || this._ledgeCp !== this.holdIdx) { this._ledgeCp = this.holdIdx; if (this.cp?.extra?.hold !== this.holdIdx) this.checkpoint(); } }
     else this.grip = Math.max(0, this.grip - dt * 1.2);
     if (this.grip <= 0 && !this.failed) { Audio.sfx('fall'); P.hurt(999, '握不住，从绝壁上摔了下去'); }
-    P.pos.set(this.climbPos.x, this.climbPos.y - 1.55, WALLZ - 0.55);
+    P.pos.set(this.climbPos.x, this.climbPos.y - 1.55, WALLZ - 0.52);
     const s = P.s; s.update(dt, this.climbing > 0 ? 3 : 0, this.failed ? 'dead' : ledge && this.climbing <= 0 ? 'idle' : 'climb');
     P.root.position.copy(P.pos); P.root.rotation.y = 0;
     // 云贵川在上方
@@ -255,7 +239,7 @@ export default class Lazikou extends Level {
     for (let i = this.rocksFalling.length - 1; i >= 0; i--) {
       const r = this.rocksFalling[i];
       if (r.warn > 0) { r.warn -= dt; if (Math.random() < dt * 25) FX.norm.emit({ pos: { x: r.x, y: r.y, z: WALLZ - 0.4 }, count: 1, spread: 0.4, vel: { x: 0, y: -4, z: 0 }, velSpread: 0.5, life: 1, size: 0.08, color: 0xa09a90, gravity: 10 }); continue; }
-      if (!r.m) { r.m = mesh(this.rockG, M(0x6a665c, { flat: true }), r.x, r.y, WALLZ - 0.7); this.add(r.m); }
+      if (!r.m) { r.m = rocks([{ x: 0, y: 0, z: 0, s: 0.42 }], { seed: 2 }); r.m.position.set(r.x, r.y, WALLZ - 0.7); this.add(r.m); }
       r.vy -= 22 * dt; r.y += r.vy * dt; r.m.position.y = r.y; r.m.rotation.x += dt * 5;
       const dy = r.y - (this.climbPos.y - 0.5);
       if (Math.abs(r.x - this.climbPos.x) < 0.85 && Math.abs(dy) < 1.2 && !r.hit) { r.hit = true; P.hurt(34, '被落石砸中'); this.rig.shake(0.6); }
@@ -267,7 +251,7 @@ export default class Lazikou extends Level {
     const c = this.climbPos;
     this.cy = damp(this.cy ?? c.y, c.y, 4, dt);
     this.camYaw = clamp((this.camYaw || 0) - input.mdx * 0.002, -0.8, 0.8);
-    const want = new THREE.Vector3(c.x + Math.sin(this.camYaw) * 7.5, Math.max(this.cy + 0.2, 2.5), WALLZ - Math.cos(this.camYaw) * 7.5);
+    const want = new THREE.Vector3(c.x + Math.sin(this.camYaw) * 7.5, Math.max(this.cy - 0.6, 1.2), WALLZ - Math.cos(this.camYaw) * 6.2);
     camera.position.lerp(want, 1 - Math.exp(-6 * dt));
     camera.lookAt(c.x, this.cy + 1.2, WALLZ);
     followShadow(P.pos);
@@ -313,7 +297,7 @@ export default class Lazikou extends Level {
     const p = origin.clone(), v = vel.clone();
     this.trajDots.forEach((d, i) => { for (let k = 0; k < 5; k++) { v.y -= 9.8 * 0.02; p.addScaledVector(v, 0.02); } d.position.copy(p); d.visible = i > 1 && this.nades > 0 && p.y > -1; d.material.opacity = 0.9 - i * 0.02; });
     if (!input.mouseDown && this.charge > 0) {
-      this.nades--; this.grenades.push({ p: origin.clone(), v: vel.clone(), m: mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.2, 6), M(0x3a3a30)), fuse: 4 });
+      this.nades--; this.grenades.push({ p: origin.clone(), v: vel.clone(), m: grenade(), fuse: 4 });
       this.add(this.grenades[this.grenades.length - 1].m);
       this.charge = 0; Audio.sfx('grenade'); P.s.throwT = 1;
     }
@@ -351,7 +335,7 @@ export default class Lazikou extends Level {
     await UI.say('石根', '打哑了！发信号！', 2);
     Audio.sfx('flare');
     const sig = FX; for (let i = 0; i < 30; i++) setTimeout(() => sig.add.emit({ pos: { x: -9, y: 17 + i * 1.2, z: 8 }, count: 3, spread: 0.3, vel: { x: 0, y: 2, z: 0 }, life: 1.2, size: 0.8, color: 0xff4020, colorEnd: 0xff8040 }), i * 40);
-    this.flareLight.color.set(0xff5030); this.flareLight.position.set(-10, TOP + 30, 8); this.flareLight.intensity = 6000;
+    this.flareLight.color.set(0xff5030); this.flareLight.position.set(-10, TOP + 30, 8); this.flareLight.intensity = 2200;
     await wait(1200);
     Audio.sfx('bugle');
     for (const n of this.front) { n.mode = 'run'; this.setPath(n, [[n.pos.x, n.pos.z], [0, 6], [8, 20]]); n.speed = 4.5; n.walkMode = 'run'; n.loop = false; }
@@ -379,7 +363,7 @@ export default class Lazikou extends Level {
     // 碉堡枪眼闪光：一直在压制正面
     const firing = this.stage !== 'done';
     this.slits.forEach((s, i) => { s.material.emissiveIntensity = firing && Math.random() < 0.4 ? 3 : 0.2; });
-    this.bhLight.intensity = firing ? (Math.random() < 0.4 ? 90 : 10) : 0;
+    this.bhLight.intensity = firing ? (Math.random() < 0.4 ? 40 : 5) : 0;
     if (firing && Math.random() < dt * 5) { const from = new THREE.Vector3(BH.x + 3, this.bh.position.y + 3.5, BH.z - 1); const to = new THREE.Vector3((Math.random() - 0.5) * 16, 0.3, -20 - Math.random() * 25); FX.tracer(from, to, 200); if (Math.random() < 0.3) Audio.sfx('mg', from.distanceTo(P.pos)); }
     if (firing && Math.random() < dt * 0.4) { const p = new THREE.Vector3((Math.random() - 0.5) * 14, 0, -10 - Math.random() * 18); p.y = this.terrain.heightAt(p.x, p.z); FX.explosion(p, 0.7); Audio.sfx('boom', p.distanceTo(P.pos)); }
     for (const m of this.bhMen) m.update(dt, 0, 'aim');

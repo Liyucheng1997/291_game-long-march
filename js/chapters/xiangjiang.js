@@ -1,8 +1,8 @@
 // 第一章 · 血战湘江（1934年11月30日 · 广西全州凤凰嘴渡口）
 import { THREE, setEnv, fbm, ridged, rng, input, clamp } from '../core.js';
 import { Level } from '../level.js';
-import { Terrain, Water, farRing, grassField } from '../world.js';
-import { VEG, vegMat, instanced, M, mesh, crate, sack, biplane, TEX, Soldier } from '../models.js';
+import { Terrain, Water, farRing, mountain, GrassRing, mistBank, plume } from '../world.js';
+import { Forest, rocks, scatter, tuftGeo, treeGeo, kitMat, Kit, crate, sack, biplane, printPress, handcart, tent, stretcher, boat, floatHat, woundedFlag, Soldier } from '../models.js';
 import { FX } from '../fx.js';
 import { UI, wait } from '../ui.js';
 import { Audio, Music } from '../audio.js';
@@ -22,105 +22,90 @@ const FORD = 16; // 浅滩半宽
 export default class Xiangjiang extends Level {
   build() {
     setEnv({
-      sky: { top: 0x5c6068, horizon: 0xa89a88, bottom: 0x6a5e50, sunColor: 0xffd8a0, sunSize: 0.6, clouds: 0.8, cloudColor: 0x8a8580 },
-      sunDir: [-0.4, 0.6, -0.5], sunLight: 0xffe0b8, sunI: 1.8, hemiSky: 0xb8b8c0, hemiGround: 0x5a4a3a, hemiI: 1.1,
-      fog: { color: 0x9a8e7e, near: 25, far: 300 }, exposure: 1.2,
-      grade: { sat: 0.72, contrast: 1.12, vignette: 0.5, tint: 0xfff0e0, grain: 0.06 }, bloom: { strength: 0.45, threshold: 0.8 },
+      sky: { top: 0x52606e, horizon: 0xb8a088, bottom: 0x6a5c4c, sunColor: 0xffc88c, sunSize: 0.7, glow: 0.8, clouds: 0.86, cloudColor: 0xb8aa9a, cloudDark: 0x4e4a4a, cloudH: 0.6 },
+      sunDir: [-0.55, 0.42, -0.45], sunLight: 0xffd4a4, sunI: 2.6, hemiSky: 0xa8a8b0, hemiGround: 0x4a3c2e, hemiI: 0.35, env: 1.25,
+      fog: { color: 0x9a8872, density: 0.0050, falloff: 0.022, base: 0, sun: 0.75, sunColor: 0xffb878 }, exposure: 1.62, rays: 0.7, smoke: 0xb0a090,
+      grade: { sat: 0.80, contrast: 1.16, vignette: 0.36, tint: 0xfff4e6, shadow: 0x040302, grain: 0.035 }, bloom: { strength: 0.28, threshold: 1.0 }, shadow: 46,
     });
     const R = rng(33);
+    // 弹坑（避开道路正中，不挡路）
+    const craters = []; for (let i = 0; i < 46; i++) { const x = i < 30 ? -92 + R() * 88 : 80 + R() * 74, z = (R() - 0.5) * 80; craters.push([x, z, 1.4 + R() * 2.2]); }
     const h = this.h = (x, z) => {
       let y = fbm(x * 0.012 + 5, z * 0.012) * 10;
-      // 东岸（x<0）：缓坡下到江边
       if (x < 0) y = y * 0.5 + 2.5 + Math.max(0, -x - 20) * 0.04;
-      // 江：x 0..70
       if (x >= -4 && x <= 74) {
-        const inRiver = x > 2 && x < 68;
-        const bank = x < 2 ? (x + 4) / 6 : x > 68 ? (74 - x) / 6 : 1;
+        const inRiver = x > 2 && x < 68, bank = x < 2 ? (x + 4) / 6 : x > 68 ? (74 - x) / 6 : 1;
         const ford = Math.abs(z) < FORD ? 1 : Math.abs(z) < FORD + 8 ? 1 - (Math.abs(z) - FORD) / 8 : 0;
-        const deep = -0.75 - (1 - ford) * 3.4 + fbm(x * 0.1, z * 0.1) * 0.25;
-        let bed = deep;
-        // 江心沙洲
-        const sb = Math.max(0, 1 - Math.hypot((x - 36) / 7, z / 16));
-        bed = Math.max(bed, -1 + sb * 1.6);
+        const sb = Math.max(0, 1 - Math.hypot((x - 36) / 7, z / 16)); const bed = Math.max(-0.75 - (1 - ford) * 3.4 + fbm(x * 0.1, z * 0.1) * 0.25, -1 + sb * 1.6);
         y = inRiver ? bed : y * (1 - bank) + bed * bank;
       }
-      // 西岸：上坡到山口
-      if (x > 74) {
-        const up = (x - 74) * 0.2;
-        const pass = Math.exp(-(z * z) / 300);
-        y = y * 0.6 + up * (1 - pass * 0.45) + 0.5 + ridged(x * 0.02, z * 0.02) * (x - 74) * 0.12 * (1 - pass);
-      }
-      // 南北两侧高山（敌军阵地）
-      const side = Math.max(0, Math.abs(z) - 55);
-      y += side * side * 0.02 + ridged(x * 0.015, z * 0.015) * side * 0.4;
-      return y;
+      if (x > 74) { const up = (x - 74) * 0.2, pass = Math.exp(-(z * z) / 300); y = y * 0.6 + up * (1 - pass * 0.45) + 0.5 + ridged(x * 0.02, z * 0.02) * (x - 74) * 0.12 * (1 - pass); }
+      const side = Math.max(0, Math.abs(z) - 55); y += side * side * 0.012 + mountain(x, z, 0.014, 4) * side * 0.35;
+      for (const [cx, cz, r] of craters) { const d = Math.hypot(x - cx, z - cz) / r; if (d < 1.6) y += d < 1 ? -0.34 * r * (1 - d * d) * 0.62 : 0.16 * (1.6 - d) * 0.8; }
+      return y + (fbm(x * 0.8, z * 0.8, 2) - 0.5) * 0.10;
     };
-    this.terrain = new Terrain({ size: 320, sizeZ: 240, seg: 180, cx: 30, cz: 0, height: h, color: (x, z, y, s) => {
-      if (y < WY + 0.15) return x > 2 && x < 68 ? 0x7a6a52 : 0x6a5a44;
-      if (y < WY + 0.6) return 0x8c7c60;
-      if (s > 0.35) return 0x6a5a48;
-      const n = fbm(x * 0.07, z * 0.07);
-      const burnt = Math.exp(-((x + 35) ** 2 + (z - 10) ** 2) / 900) + Math.exp(-((x - 95) ** 2 + (z + 20) ** 2) / 500);
-      if (burnt * n > 0.35) return 0x3a3228;
-      return n > 0.55 ? 0x6a6a3a : 0x5a6232;
+    const cr = (x, z) => { let m = 0; for (const [cx, cz, r] of craters) m = Math.max(m, 1.5 - Math.hypot(x - cx, z - cz) / r); return clamp(m, 0, 1); };
+    const burnt = (x, z) => Math.exp(-((x + 35) ** 2 + (z - 10) ** 2) / 900) + Math.exp(-((x - 95) ** 2 + (z + 20) ** 2) / 500) + Math.exp(-((x + 72) ** 2 + (z + 22) ** 2) / 300);
+    this.terrain = new Terrain({ size: 320, sizeZ: 240, seg: 400, cx: 30, height: h, waterY: WY, layers: ['dry', 'dirt', 'mud', 'gravel'], surf: (x, z, y, s) => {
+      if (x > -4 && x < 74 && y < WY + 0.5) return [0, 0.3, 0.5, 1, 0.8, 0.74, 0.66];
+      const n = fbm(x * 0.07, z * 0.07), rd = clamp(1.3 - Math.abs(z - this.road(x)) / 3.2, 0, 1), c = cr(x, z), b = clamp(burnt(x, z) * n * 2.2 - 0.3, 0, 1), k = 1 - b * 0.62; return [Math.max(0.02, 1 - rd * 1.2 - c * 1.5), rd * 0.9 + c * 1.1 + (n > 0.6 ? 0.6 : 0.1) + s * 2, rd * 0.75 + c * 0.6 + b * 0.5, 0, k, k * 0.98, k * 0.95];
     } });
     this.add(this.terrain.mesh);
-    this.add(farRing({ inner: 180, outer: 1200, cx: 30, height: (x, z, r) => ridged(x * 0.005, z * 0.005) * 120 * Math.min(1, (r - 180) / 250), color: () => 0x5a5a58 }));
-    this.water = new Water({ w: 70, d: 240, x: 35, z: 0, y: WY, deep: 0x3a2a20, shallow: 0x6a4a36, sky: 0x9a8a80, foam: 0xb8a890, foamAmt: 0.35, flow: [0, 0.7], amp: 0.08, opacity: 0.9, sunDir: [-0.4, 0.6, -0.5] });
+    // 远处：桂北峰林
+    const karst = (x, z) => { let m = 0; const c = 95, i = Math.floor(x / c), j = Math.floor(z / c); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = Math.sin((i + a) * 127.1 + (j + b) * 311.7) * 43758.5, r1 = q - Math.floor(q), r2 = (r1 * 97.3) % 1, r3 = (r1 * 47.7) % 1, px = (i + a + 0.2 + r2 * 0.6) * c, pz = (j + b + 0.2 + r3 * 0.6) * c, w = 26 + r1 * 24, d = Math.hypot(x - px, z - pz) / w; if (r2 > 0.25) m = Math.max(m, (60 + r3 * 120) * Math.exp(-Math.pow(d, 3.2))); } return m * (0.8 + 0.4 * fbm(x * 0.05, z * 0.05)); };
+    this.add(farRing({ inner: 175, outer: 1500, segA: 420, segR: 110, cx: 30, height: (x, z, r) => karst(x, z) * Math.min(1, (r - 170) / 180) + 14 * Math.min(1, (r - 160) / 80), surf: (x, z, y, s) => s > 0.42 ? [0.55, 0, 1, 0] : [1, 0.2, 0.1, 0], layers: ['grass', 'dry', 'rock', 'snow'], forest: 0.9, scale: 0.7, bump: 1.2 }));
+    this.water = new Water({ w: 78, d: 240, x: 35, z: 0, y: WY, terrain: this.terrain, deep: 0x241a12, shallow: 0x5a4028, foam: 0xb8a48c, foamAmt: 0.22, flow: [0, 0.8], amp: 0.045, clarity: 1.5, rough: 1.0, reflect: true, sunK: 0.6 });
     this.waterY = WY; this.add(this.water.mesh);
     this.bounds = [-95, -58, 158, 58];
 
-    // 植被
-    const trees = [], pines = [], bushes = [], rocks = [];
-    for (let i = 0; i < 700; i++) {
-      const x = -100 + R() * 260, z = -110 + R() * 220, y = h(x, z);
-      if (y < WY + 0.8) continue;
-      if (x > -10 && x < 80 && Math.abs(z) < 50) continue;
-      if (Math.abs(z - this.road(x)) < 5) continue;
-      const it = { x, y: y - 0.2, z, s: 0.7 + R() * 0.7, ry: R() * 6 }, k = R();
-      if (k < 0.3) trees.push(it); else if (k < 0.6) pines.push(it); else if (k < 0.85) bushes.push(it); else rocks.push({ ...it, s: 0.5 + R() * 1.2 });
+    // 植被：岸边多已被炸毁烧焦
+    const trees = [], pines = [], bushes = [], rk = [], dead = [], tuft = [], clear = (x, z) => (x > -10 && x < 80 && Math.abs(z) < 50) || Math.abs(z - this.road(x)) < 5;
+    for (let i = 0; i < 760; i++) {
+      const x = -100 + R() * 260, z = -110 + R() * 220, y = h(x, z); if (y < WY + 0.8 || clear(x, z)) continue;
+      const it = { x, y: y - 0.12, z, s: 0.7 + R() * 0.6, ry: R() * 6 }, k = R(), near = Math.abs(z) < 48;
+      if (near && (burnt(x, z) > 0.35 || cr(x, z) > 0 || k < 0.10)) { if (R() < 0.5) dead.push({ ...it, s: 0.6 + R() * 0.8, rx: (R() - 0.5) * 0.3, rz: (R() - 0.5) * 0.4 }); continue; }
+      if (k < 0.34) trees.push(it); else if (k < 0.62) pines.push(it); else if (k < 0.86) bushes.push({ ...it, s: 0.9 + R() }); else rk.push({ ...it, s: 0.4 + R() * 1.1 });
     }
-    this.add(instanced(VEG.broadleaf(12, 0x4a5a2a), vegMat(), trees));
-    this.add(instanced(VEG.pine(13), vegMat(), pines));
-    this.add(instanced(VEG.bush(14, 0x4a5228), vegMat(), bushes));
-    this.add(instanced(VEG.rock(15, 0x6a655c), vegMat(), rocks));
-    const grass = [];
-    for (let i = 0; i < 2200; i++) { const x = -95 + R() * 250, z = -58 + R() * 116, y = h(x, z); if (y < WY + 0.5) continue; grass.push({ x, y, z, s: 0.6 + R() * 0.8, ry: R() * 6 }); }
-    this.grass = grassField(grass, { color: 0x6a6a38, tip: 0xa8a060, height: 0.65 }); this.add(this.grass);
-    // 江中标桩（浅滩路线）
-    for (let x = 4; x < 68; x += 5) for (const z of [-FORD + 1, FORD - 1]) { const y = h(x, z); const p = mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.2, 5), M(0x4a3420), x, y + 1, z); p.rotation.z = (R() - 0.5) * 0.3; this.add(p); }
+    for (let i = 0; i < 700; i++) { const x = -95 + R() * 250, z = -56 + R() * 112, y = h(x, z); if (y > WY + 0.35 && Math.abs(z - this.road(x)) > 2.2 && cr(x, z) < 0.3) tuft.push({ x, y: y - 0.04, z, s: 0.6 + R() * 0.9, ry: R() * 6 }); }
+    this.terrain.ground([...trees, ...pines], 2.2, 0.5);
+    this.add(new Forest('broad', trees, { tint: 0xd8c8a0 }).group); this.add(new Forest('pine', pines, { tint: 0xe0d0b0 }).group); this.add(new Forest('bush', bushes, { near: 24, tint: 0xd8c49c }).group); this.add(rocks(rk)); this.add(scatter(tuftGeo('dry', 1), tuft));
+    [1, 2, 3].forEach(q => { const L = dead.filter((_, i) => i % 3 === q - 1); if (L.length) { this.add(scatter(treeGeo('dead', q).wood[0], L)); } });
+    this.grass = new GrassRing(this.terrain, { mask: (x, z, y) => [x > -4 && x < 74 || cr(x, z) > 0.1 ? 0 : clamp(1.05 - burnt(x, z) * 1.4 - clamp(1.4 - Math.abs(z - this.road(x)) / 3, 0, 1) * 1.2, 0, 1) * (0.4 + fbm(x * 0.1, z * 0.1)), 0.9, 0.75], height: 0.40 }); this.add(this.grass.group); this.water.hide.push(this.grass.group);
+    // 江中标桩与牵绳（浅滩路线）
+    const pk = new Kit(3); for (const z of [-FORD + 1, FORD - 1]) { const pts = []; for (let x = 4; x < 68; x += 5) { const y = h(x, z); pk.cyl(0.05, 0.075, 2.6, { c: 0x4e3a26, l: 'bark', seg: 8 }, x, y + 1.1, z, (R() - 0.5) * 0.12, 0, (R() - 0.5) * 0.16); pts.push([x, WY + 0.85, z], [x + 2.5, WY + 0.55, z]); } pts.pop(); pk.tube(pts, 0.014, { c: 0x8a7650, l: 'straw', seg: 5 }); }
     // 被炸断的浮桥（北面）
-    for (let x = 4; x < 66; x += 3.4) { if (x > 22 && x < 44) continue; const b = mesh(new THREE.BoxGeometry(1.4, 0.5, 5), M(0x4a3422, { map: TEX.wood }), x, WY - 0.05, 42 + R() * 1.5); b.rotation.set((R() - 0.5) * 0.3, R() * 0.4, (R() - 0.5) * 0.3); this.add(b); }
-    // 江面漂浮物
+    for (let x = 4; x < 66; x += 3.4) { const gone = x > 22 && x < 44; if (gone && R() < 0.6) continue; const b = boat(5.4, 1.6); b.position.set(x, WY - (gone ? 0.25 : 0.05), 42 + R() * 1.5); b.rotation.set((R() - 0.5) * (gone ? 0.7 : 0.12), (R() - 0.5) * (gone ? 1.6 : 0.2), (R() - 0.5) * (gone ? 0.9 : 0.15)); this.add(b); if (!gone) for (let q = 0; q < 4; q++) pk.box(0.85, 0.06, 2.6, { c: 0x5a4430, l: 'wood', j: 0.4 }, x - 1.3 + q * 0.88, WY + 0.55 + R() * 0.05, 42.6, (R() - 0.5) * 0.1, (R() - 0.5) * 0.2, (R() - 0.5) * 0.1); }
+    this.add(pk.mesh());
+    // 江面漂浮物：斗笠、木箱、门板
     this.floaters = [];
-    for (let i = 0; i < 16; i++) {
-      const obj = R() < 0.5 ? mesh(new THREE.ConeGeometry(0.3, 0.1, 14), M(0xffffff, { map: TEX.straw })) : mesh(new THREE.BoxGeometry(0.8, 0.2, 0.5), M(0x5a4030, { map: TEX.wood }));
-      obj.position.set(5 + R() * 60, WY, -60 + R() * 120); obj.rotation.y = R() * 6; this.add(obj); this.floaters.push(obj);
-    }
-    // 东岸被丢下的辎重
+    for (let i = 0; i < 26; i++) { const k = R(); let o; if (k < 0.55) o = floatHat(i); else if (k < 0.8) { o = crate(0.7, 0.35, 0.45); o.rotation.x = 0.3; } else { const q = new Kit(i + 60); for (let j = 0; j < 4; j++) q.box(0.22, 0.05, 1.9, { c: 0x5a4430, l: 'wood', j: 0.4 }, j * 0.23 - 0.35, 0, 0); o = q.mesh(); } o.position.set(5 + R() * 60, WY, -60 + R() * 120); o.rotation.y = R() * 6; this.add(o); this.floaters.push(o); }
     this.props(R);
     // 战场烟柱
     this.smokes = [[-45, 20], [-70, -25], [100, 40], [55, -45], [-20, -40]].map(([x, z]) => new THREE.Vector3(x, h(x, z), z));
-    const fl = [[-45, 20, 150], [100, 40, 120]];
-    this.fireLights = fl.map(([x, z, I]) => { const l = new THREE.PointLight(0xff7a30, I, 40, 1.5); l.position.set(x, h(x, z) + 2, z); l.userData.base = I; this.add(l); return l; });
-    FX.addFire(new THREE.Vector3(-45, h(-45, 20) + 0.3, 20), 1.8, this.fireLights[0]);
-    FX.addFire(new THREE.Vector3(100, h(100, 40) + 0.3, 40), 1.5, this.fireLights[1]);
-    FX.addFire(new THREE.Vector3(-70, h(-70, -25) + 0.3, -25), 1.2);
+    this.smokes.forEach((p, i) => this.add(plume(p.x, p.y - 0.3, p.z, { h: 46 + i * 9, w: 9 + i * 1.5, lean: 0.45, top: 0x6e6052 })));
+    const fl = [[-45, 20, 70], [100, 40, 60]];
+    this.fireLights = fl.map(([x, z, I]) => { const l = new THREE.PointLight(0xff7a30, I, 40, 1.6); l.position.set(x, h(x, z) + 2, z); l.userData.base = I; this.add(l); return l; });
+    FX.addFire(new THREE.Vector3(-45, h(-45, 20) + 0.1, 20), 1.8, this.fireLights[0]); FX.addFire(new THREE.Vector3(100, h(100, 40) + 0.1, 40), 1.6, this.fireLights[1]); FX.addFire(new THREE.Vector3(-70, h(-70, -25) + 0.1, -25), 1.3); FX.addFire(new THREE.Vector3(-46.4, h(-46.4, 21) + 0.1, 21), 1.1);
+    for (const [x, z] of [[-45, 20], [100, 40]]) { const w = handcart(); w.position.set(x + 0.4, h(x, z) - 0.1, z); w.rotation.set(0.3, 1, 0.5); this.add(w); }
+    const mist = []; for (let i = 0; i < 40; i++) mist.push({ x: -90 + R() * 240, y: 2 + R() * 6, z: (R() - 0.5) * 120, s: 0.8 + R() * 1.2 }); const mb = mistBank(mist, { color: 0xa8967e, opacity: 0.16, size: 22 }); this.add(mb); this.water.hide.push(mb);
 
     // 卫生队
     this.medic = new THREE.Vector3(86, h(86, 12), 12);
-    const tent = mesh(new THREE.ConeGeometry(3, 2.6, 4), M(0xb8b0a0), this.medic.x + 2, this.medic.y + 1.3, this.medic.z + 2); tent.rotation.y = Math.PI / 4; this.add(tent); this.solidCircle(this.medic.x + 2, this.medic.z + 2, 2.2);
-    const rc = new THREE.Group(); rc.add(mesh(new THREE.CylinderGeometry(0.04, 0.05, 3.5, 5).translate(0, 1.75, 0), M(0x6a4a2a)));
-    const cloth = mesh(new THREE.PlaneGeometry(1.2, 0.8), M(0xf0ece0, { side: THREE.DoubleSide }), 0.6, 3.1, 0); rc.add(cloth);
-    rc.add(mesh(new THREE.PlaneGeometry(0.5, 0.15), M(0xc01818, { side: THREE.DoubleSide }), 0.6, 3.1, 0.01)); rc.add(mesh(new THREE.PlaneGeometry(0.15, 0.5), M(0xc01818, { side: THREE.DoubleSide }), 0.6, 3.1, 0.01));
-    rc.position.set(this.medic.x - 1, this.medic.y, this.medic.z - 1); this.add(rc);
-    this.npc({ kind: 'red', x: this.medic.x, z: this.medic.z - 1.5, yaw: -1.8, seed: 900, mode: 'help' });
-    this.npc({ kind: 'red', x: this.medic.x + 1.5, z: this.medic.z + 0.5, yaw: 3, seed: 901, mode: 'sit' });
+    const tn = tent(4.2, 2.5, 4.6, 0x9a9478); tn.position.set(this.medic.x + 2.6, h(this.medic.x + 2.6, 15), 15); tn.rotation.y = -0.6; this.add(tn); this.solidCircle(this.medic.x + 2.6, 15, 2.2);
+    const wf = woundedFlag(); wf.position.set(this.medic.x - 1, this.medic.y, this.medic.z - 1); this.add(wf); this.updaters.push((dt, t) => wf.userData.update(t));
+    for (let i = 0; i < 3; i++) { const st = stretcher(), x = this.medic.x - 1.4 + i * 1.3, z = this.medic.z + 2.6; st.position.set(x, h(x, z) + 0.02, z); st.rotation.y = 0.1 * i; this.add(st); }
+    this.npc({ kind: 'red', x: this.medic.x, z: this.medic.z - 1.5, yaw: -1.8, seed: 900, mode: 'help', rifle: false, gear: { satchel: 1 } });
+    this.npc({ kind: 'red', x: this.medic.x + 1.5, z: this.medic.z + 0.5, yaw: 3, seed: 901, mode: 'sit', rifle: false });
+    // 沿途阵亡与断后的战士
+    for (const [x, z, m, yw] of [[-58, 8, 'dead', 1], [-31, -7, 'dead', 2.6], [-12, 9, 'dead', 4], [29, 12, 'dead', 0.6], [44, -10, 'dead', 3], [112, 9, 'dead', 5], [-66, -14, 'prone', 3.3], [-62, -16, 'prone', 3.2], [-70, 17, 'prone', -0.1], [-64, 19, 'prone', 0.2]]) { const n = this.npc({ kind: 'red', x, z, yaw: yw, seed: 940 + Math.round(x), mode: m, rifleMode: m === 'prone' ? 'hands' : 'back', dirt: 1 }); if (n.pos.y < WY - 0.15) n.pos.y = WY - 0.12; }
+    // 一起过江的队伍
+    const col = [[-95, this.road(-95)], [-60, this.road(-60)], [-30, this.road(-30)], [-4, -3], [36, 3], [70, -2], [100, 2], [156, 0]];
+    for (let i = 0; i < 16; i++) this.npc({ kind: 'red', seed: 960 + i, path: col, speed: 2.1 + (i % 3) * 0.12, d: i * 15.5, offset: (i % 2 ? 2.6 : -2.6) + (R() - 0.5), basket: i % 6 === 2, rifle: i % 6 !== 2, dirt: 1 });
 
     // 伤员
     this.wounded = [];
     for (const [x, z] of [[-22, 8], [18, -9], [37, 7], [58, -6], [96, -10]]) {
-      const s = new Soldier({ kind: 'red', seed: 700 + x, rifle: false });
+      const s = new Soldier({ kind: 'red', seed: 700 + x, rifle: false, dirt: 1, gear: { rice: 1 } });
       const w = { s, pos: new THREE.Vector3(x, h(x, z), z), state: 'lying', yaw: R() * 6 };
       w.pos.y = Math.max(w.pos.y, WY - 0.2);
       s.root.position.copy(w.pos); s.root.rotation.y = w.yaw; this.add(s.root);
@@ -133,12 +118,12 @@ export default class Xiangjiang extends Level {
     this.planes = [];
     for (let i = 0; i < 2; i++) { const p = biplane(); p.visible = false; this.add(p); this.planes.push({ m: p, active: false }); }
     this.markers = [];
-    const ringG = new THREE.RingGeometry(0.93, 1, 40); ringG.rotateX(-Math.PI / 2);
+    const ringG = new THREE.RingGeometry(0.955, 1, 56); ringG.rotateX(-Math.PI / 2);
     const discG = new THREE.CircleGeometry(1, 32); discG.rotateX(-Math.PI / 2);
     for (let i = 0; i < 16; i++) {
       const g = new THREE.Group();
-      g.add(new THREE.Mesh(ringG, new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0.9, depthWrite: false })));
-      const d = new THREE.Mesh(discG, new THREE.MeshBasicMaterial({ color: 0xff2010, transparent: true, opacity: 0.18, depthWrite: false })); g.add(d);
+      g.add(new THREE.Mesh(ringG, new THREE.MeshBasicMaterial({ color: 0xff3a20, transparent: true, opacity: 0.9, depthWrite: false, depthTest: false })));
+      const d = new THREE.Mesh(discG, new THREE.MeshBasicMaterial({ color: 0xff2010, transparent: true, opacity: 0.18, depthWrite: false, depthTest: false })); g.add(d);
       g.visible = false; g.renderOrder = 5; this.add(g); this.markers.push(g);
     }
     this.bombs = [];
@@ -157,18 +142,11 @@ export default class Xiangjiang extends Level {
   }
   road(x) { return Math.sin(x * 0.04) * 6 + (x > 74 ? -Math.sin(x * 0.04) * 6 : 0); }
   props(R) {
-    const h = this.h;
-    // 印刷机、箱子、麻袋
-    const press = new THREE.Group();
-    press.add(mesh(new THREE.BoxGeometry(1.6, 1.1, 1.2), M(0x3a3a38, { metalness: 0.5, roughness: 0.5 }), 0, 0.55, 0));
-    for (const y of [0.9, 0.6]) press.add(mesh(new THREE.CylinderGeometry(0.18, 0.18, 1.5, 12).rotateZ(Math.PI / 2), M(0x222222, { metalness: 0.7, roughness: 0.4 }), 0, y + 0.3, 0.5));
-    press.add(mesh(new THREE.TorusGeometry(0.35, 0.05, 6, 16), M(0x444444, { metalness: 0.7 }), 0.85, 0.9, 0));
-    press.position.set(-37, h(-37, this.road(-37) + 3.5), this.road(-37) + 3.5); press.rotation.y = 0.4; this.add(press); this.solidCircle(press.position.x, press.position.z, 1.1);
-    for (let i = 0; i < 14; i++) {
-      const x = -80 + R() * 70, z = this.road(x) + (R() < 0.5 ? -1 : 1) * (3 + R() * 3);
-      const c = R() < 0.6 ? crate(0.7 + R() * 0.4, 0.5 + R() * 0.3, 0.6) : sack();
-      c.position.set(x, h(x, z), z); c.rotation.y = R() * 6; this.add(c);
-    }
+    const h = this.h, put = (o, x, z, ry, r = 0) => { o.position.set(x, h(x, z) - 0.03, z); o.rotation.y = ry; this.add(o); if (r) this.solidCircle(x, z, r); return o; };
+    put(printPress(), -37, this.road(-37) + 3.5, 0.4, 1.1); put(handcart(), -52, this.road(-52) - 4.2, 1.2, 1.0); const hc = put(handcart(), -24, this.road(-24) + 5, 2.2, 1.0); hc.rotation.z = 1.2; hc.position.y += 0.5;
+    for (let i = 0; i < 30; i++) { const x = -86 + R() * 78, z = this.road(x) + (R() < 0.5 ? -1 : 1) * (2.6 + R() * 4), c = R() < 0.6 ? crate(0.7 + Math.round(R() * 3) * 0.12, 0.5, 0.6, R() < 0.3) : sack(1 + i % 4); put(c, x, z, R() * 6); if (R() < 0.35) c.rotation.z = (R() - 0.5) * 1.2; }
+    // 散落的文件与书页
+    const k = new Kit(44); for (let i = 0; i < 260; i++) { const x = -60 + R() * 52, z = this.road(x) + (R() - 0.5) * 11, y = h(x, z) + 0.025; k.add(new THREE.PlaneGeometry(0.19, 0.27).rotateX(-Math.PI / 2), { c: R() < 0.8 ? 0xcfc4a4 : 0xb8a880, l: 'canvas', r: 1 }, x, y + R() * 0.02, z, (R() - 0.5) * 0.4, R() * 6, (R() - 0.5) * 0.4); } this.add(k.mesh(null, false));
   }
   ground(x, z) {
     const y = this.terrain.heightAt(x, z);
@@ -308,7 +286,6 @@ export default class Xiangjiang extends Level {
   saveExtra() { return { drop: !!S.run.flags.dropLoad }; }
   tick(dt) {
     const t = this.t, P = this.player;
-    this.grass.userData.uni.uTime.value = t;
     // 卧倒
     const wantProne = input.down('q') && !P.carry && !this.done && !this.failed;
     if (wantProne !== this.prone) {
@@ -320,8 +297,8 @@ export default class Xiangjiang extends Level {
     // 伤员跟着玩家
     for (const w of this.wounded) {
       if (w.state === 'carried') {
-        const back = new THREE.Vector3(-Math.sin(P.yaw) * 0.3, 0.85, -Math.cos(P.yaw) * 0.3);
-        w.s.root.position.copy(P.pos).add(back); w.s.root.rotation.set(-0.3, P.yaw, 0);
+        const back = new THREE.Vector3(-Math.sin(P.yaw) * 0.30, 0.42, -Math.cos(P.yaw) * 0.30);
+        w.s.root.position.copy(P.pos).add(back); w.s.root.rotation.set(0.35, P.yaw, 0, 'YXZ');
         w.s.update(dt, 0, 'hang');
       } else if (w.state === 'lying' || w.state === 'saved') { w.s.update(dt, 0, 'dead'); }
       else if (w.state === 'dead') { w.s.update(dt, 0, 'dead'); w.s.root.visible = true; }
@@ -364,7 +341,6 @@ export default class Xiangjiang extends Level {
       if (Math.random() < 0.3) Audio.sfx('mg', 80);
     }
     if (Math.random() < dt * 0.5) Audio.sfx('boom', 150 + Math.random() * 100);
-    for (const s of this.smokes) if (Math.random() < dt * 4) FX.norm.emit({ pos: { x: s.x, y: s.y + 2, z: s.z }, count: 1, spread: 2, vel: { x: 0.6, y: 2.2, z: 0.2 }, velSpread: 0.6, life: 9, size: 3, sizeEnd: 12, color: 0x2a2622, colorEnd: 0x6a6460, alpha: 0.45, drag: 0.1 });
     // 漂浮物
     for (const f of this.floaters) { f.position.z += dt * 0.7; if (f.position.z > 60) f.position.z = -60; f.position.y = WY + Math.sin(t + f.position.x) * 0.05; }
     // HUD

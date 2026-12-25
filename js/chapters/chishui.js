@@ -1,8 +1,8 @@
 // 第二章 · 四渡赤水（1935年1月—3月）——沙盘推演
 import { THREE, camera, setEnv, fbm, ridged, rng, input, raycaster, lockPointer, followShadow, damp, clamp } from '../core.js';
 import { Level } from '../level.js';
-import { Terrain, Water } from '../world.js';
-import { Soldier, VEG, vegMat, instanced, house, M, mesh, flagPole, boat } from '../models.js';
+import { Terrain, Water, mistBank, mountain } from '../world.js';
+import { Soldier, Forest, house, M, mesh, flagPole, boat, Kit } from '../models.js';
 import { UI, wait } from '../ui.js';
 import { Audio, Music } from '../audio.js';
 import { S } from '../state.js';
@@ -26,10 +26,10 @@ export default class Chishui extends Level {
   build() {
     this.customCamera = true;
     setEnv({
-      sky: { top: 0x6a8cb8, horizon: 0xd8d0c0, bottom: 0x8a8070, clouds: 0.5, cloudColor: 0xf0ece4 },
-      sunDir: [0.4, 0.8, 0.35], sunLight: 0xfff0d8, sunI: 2.0, hemiSky: 0xc0d0e8, hemiGround: 0x6a5a40, hemiI: 1.0,
-      fog: { color: 0xd8d0c0, near: 160, far: 520 }, exposure: 1.1,
-      grade: { sat: 0.95, contrast: 1.05, vignette: 0.45, tint: 0xfff6e8 }, bloom: { strength: 0.25 },
+      sky: { top: 0x4a78ac, horizon: 0xe0d8c8, bottom: 0x8a8070, clouds: 0.5, cloudColor: 0xffffff, sunColor: 0xffe8c0 },
+      sunDir: [-0.55, 0.60, 0.40], sunLight: 0xffeccc, sunI: 3.4, hemiSky: 0xb8d0f0, hemiGround: 0x6a5a40, hemiI: 0.2, env: 0.95,
+      fog: { color: 0xd8d4c8, density: 0.0011, falloff: 0.0, base: 0, sun: 0.2 }, exposure: 1.12, rays: 0, ao: 1,
+      grade: { sat: 1.02, contrast: 1.14, vignette: 0.40, tint: 0xfffaf2 }, bloom: { strength: 0.18, threshold: 1.2 }, shadow: 95,
     });
     const R = rng(55);
     // 赤水河折线
@@ -37,43 +37,39 @@ export default class Chishui extends Level {
     const wj = [[-40, 90], [0, 88], [30, 84], [60, 88], [90, 84], [130, 92]]; // 乌江
     const dseg = (x, z, pts) => { let best = 1e9; for (let i = 1; i < pts.length; i++) { const [ax, az] = pts[i - 1], [bx, bz] = pts[i]; const vx = bx - ax, vz = bz - az; const t = clamp(((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz), 0, 1); best = Math.min(best, Math.hypot(x - ax - vx * t, z - az - vz * t)); } return best; };
     const h = this.h = (x, z) => {
-      let y = fbm(x * 0.03, z * 0.03) * 7 + ridged(x * 0.02 + 7, z * 0.02) * 9 - 3;
+      let y = fbm(x * 0.03, z * 0.03) * 6 + mountain(x + 70, z, 0.016, 6) * 17 - 3.4;
       // 节点附近平整
       for (const k in B.NODES) { const n = B.NODES[k]; const d = Math.hypot(x - n.x, z - n.z); if (d < 9) y = y * (d / 9) + 1.2 * (1 - d / 9); }
       const dr = Math.min(dseg(x, z, this.river), dseg(x, z, wj) * 0.8);
       if (dr < 7) y = y * (dr / 7) - 2.2 * (1 - dr / 7);
       return y;
     };
-    this.terrain = new Terrain({ size: 260, sizeZ: 230, seg: 160, cx: -8, cz: 10, height: h, color: (x, z, y, s) => {
-      if (y < -0.3) return 0x6a6048;
-      if (s > 0.4) return 0x7a6a50;
-      const n = fbm(x * 0.1, z * 0.1);
-      if (y > 7) return n > 0.5 ? 0x5a6a38 : 0x4e6030;
-      return n > 0.6 ? 0x8a8a4a : n > 0.4 ? 0x6e7e3e : 0x7a8a44;
-    } });
+    this.terrain = new Terrain({ size: 260, sizeZ: 230, seg: 380, cx: -8, cz: 10, height: h, waterY: -0.6, layers: ['grass', 'dirt', 'rock', 'dry'], far: { scale: 0.16, forest: 0.45, bump: 1.1 }, surf: (x, z, y, s) => {
+      const n = fbm(x * 0.1, z * 0.1); if (y < -0.2) return [0.1, 1, 0.2, 0]; if (s > 0.20) return [0.4, 0, 1.4, 0, 1.1, 1.1, 1.1]; if (y > 7) return [1, 0, 0.4 + n * 0.5, 0, 0.8, 0.95, 0.75]; return n > 0.6 ? [0.2, 0.1, 0, 1, 1.1, 1.05, 0.9] : [1, n < 0.4 ? 0.5 : 0, 0, 0.25, 1.1, 1.15, 0.95];
+    } }).selfShadow();
     this.add(this.terrain.mesh);
-    // 桌面边框：沙盘
-    const table = mesh(new THREE.BoxGeometry(280, 6, 250), M(0x4a3020), -8, -9, 10); this.add(table);
-    this.water = new Water({ w: 260, d: 230, x: -8, z: 10, y: -0.6, deep: 0x2a5068, shallow: 0x4a8090, sky: 0xc8d8e0, foamAmt: 0.15, flow: [0, 0.5], amp: 0.06, opacity: 0.92, freq: 2 });
+    // 沙盘木框
+    const tk = new Kit(2), wd = { c: 0x4a2f1c, l: 'wood', ts: 0.12, r: 0.5 }; tk.box(286, 10, 256, { ...wd, c: 0x35210f }, -8, -10.5, 10); for (const s of [-1, 1]) { tk.box(290, 13, 6, wd, -8, -4, 10 + s * 118, 0, 0, 0); tk.box(6, 13, 240, wd, -8 + s * 133, -4, 10); } this.add(tk.mesh());
+    this.water = new Water({ w: 259, d: 229, x: -8, z: 10, y: -0.6, seg: 60, terrain: this.terrain, deep: 0x1c4458, shallow: 0x4e8a94, foam: 0xffffff, foamAmt: 0.10, flow: [0, 0.9], amp: 0.02, clarity: 1.1, rough: 0.8, scale: 3 });
     this.add(this.water.mesh);
+    const mist = []; for (let i = 0; i < 26; i++) mist.push({ x: -130 + R() * 250, y: 9 + R() * 7, z: -100 + R() * 210, s: 0.7 + R() }); this.add(mistBank(mist, { color: 0xf4f4f0, opacity: 0.20, size: 20 }));
     // 植被
     const pines = [], trees = [];
-    for (let i = 0; i < 900; i++) {
+    for (let i = 0; i < 2200; i++) {
       const x = -130 + R() * 250, z = -100 + R() * 220, y = h(x, z);
       if (y < 0.5) continue;
       let near = false; for (const k in B.NODES) { const n = B.NODES[k]; if (Math.hypot(x - n.x, z - n.z) < 8) near = true; }
       if (near) continue;
-      (R() < 0.6 ? pines : trees).push({ x, y: y - 0.1, z, s: 0.45 + R() * 0.35, ry: R() * 6 });
+      (R() < 0.6 ? pines : trees).push({ x, y: y - 0.1, z, s: 0.30 + R() * 0.24, ry: R() * 6 });
     }
-    this.add(instanced(VEG.pine(31), vegMat(), pines));
-    this.add(instanced(VEG.broadleaf(32, 0x4a6a2a), vegMat(), trees));
+    this.terrain.ground([...pines, ...trees], 3, 0.35); this.add(new Forest('spruce', pines, { near: 0 }).group); this.add(new Forest('broad', trees, { near: 0 }).group);
 
     // 道路
     for (const [a, b, kind] of B.EDGES) {
       const A = B.NODES[a], Bn = B.NODES[b];
       const pts = [];
       for (let i = 0; i <= 16; i++) { const t = i / 16; const x = A.x + (Bn.x - A.x) * t, z = A.z + (Bn.z - A.z) * t; pts.push(new THREE.Vector3(x, Math.max(h(x, z), -0.4) + 0.35, z)); }
-      const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 32, kind ? 0.5 : 0.4, 4), kind ? M(0x3a7ab0, { emissive: 0x103050, ei: 0.5 }) : M(0xb89868));
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 32, kind ? 0.5 : 0.4, 4), kind ? M(0x3a7ab0, { emissive: 0x2060a0, ei: 0.6 }) : M(0xc8a874, { roughness: 1 }));
       tube.receiveShadow = true; this.add(tube);
       if (kind) { const bt = boat(4, 1.2); bt.scale.setScalar(0.8); bt.position.set((A.x + Bn.x) / 2, -0.7, (A.z + Bn.z) / 2 + 3); bt.rotation.y = Math.atan2(Bn.x - A.x, Bn.z - A.z); this.add(bt); }
     }
@@ -86,11 +82,11 @@ export default class Chishui extends Level {
     for (const k in B.NODES) {
       const n = B.NODES[k], y = h(n.x, n.z);
       const g = new THREE.Group(); g.position.set(n.x, y, n.z); this.add(g);
-      const base = mesh(new THREE.CylinderGeometry(5, 5.4, 0.5, 20), M(n.goal ? 0xc8b890 : 0xb8a888), 0, 0.2, 0); g.add(base);
+      const base = mesh(new THREE.CylinderGeometry(5, 5.6, 0.5, 40), M(n.goal ? 0xb89a68 : 0x9a8a6a, { roughness: 1 }), 0, 0.2, 0); g.add(base);
       const ring = new THREE.Mesh(new THREE.RingGeometry(5.6, 6.4, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd060, transparent: true, opacity: 0, depthWrite: false }));
       ring.position.y = 0.5; g.add(ring);
-      const nh = n.goal ? 1 : 3;
-      for (let i = 0; i < nh; i++) { const hs = house({ w: 5, d: 3.6, h: 2.4, rise: 1.3 }); hs.scale.setScalar(0.42); hs.position.set(Math.cos(i * 2.1 + 0.5) * 2.8, 0.4, Math.sin(i * 2.1 + 0.5) * 2.8); hs.rotation.y = i * 1.3; g.add(hs); }
+      const nh = n.goal ? 1 : 4;
+      for (let i = 0; i < nh; i++) { const hs = house({ w: 6.5, d: 4.6, h: 3, rise: 1.5, clutter: false, disc: false, gable: i % 2 ? 'plain' : 'horse', seed: i * 7 + Math.round(n.x) }); hs.scale.setScalar(0.40); hs.position.set(Math.cos(i * 1.57 + 0.5) * 3.2, 0.4, Math.sin(i * 1.57 + 0.5) * 3.2); hs.rotation.y = i * 1.3; g.add(hs); }
       if (n.goal) { const fp = flagPole(6); fp.position.set(0, 0.4, 0); g.add(fp); this.goalFlag = fp; }
       const hit = new THREE.Mesh(new THREE.CylinderGeometry(6.5, 6.5, 6, 12), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 2; hit.userData.node = k; g.add(hit); this.pick.push(hit);
       const lab = document.createElement('div');
@@ -112,7 +108,7 @@ export default class Chishui extends Level {
     this.arrows = new THREE.Group(); this.add(this.arrows);
     this.placeTokens(true);
     // 相机
-    this.cam = { x: 10, z: 20, dist: 150, yaw: 0, pitch: 0.95 };
+    this.cam = { x: 6, z: 14, dist: 138, yaw: 0, pitch: 0.86 };
     this.busy = false; this.forcedMode = false; this.forcedFirst = null;
     this.hover = null;
     this.panel();
@@ -122,7 +118,7 @@ export default class Chishui extends Level {
     const red = type === 'red';
     const n = red ? 3 : 2, men = [];
     for (let i = 0; i < n; i++) {
-      const s = new Soldier({ kind: red ? 'red' : 'enemy', seed: (red ? 1 : 50) + i + (e ? e.id.charCodeAt(1) * 7 : 0), rifle: true, flag: red && i === 0, uniform: !red ? B.ENEMY_TYPES[type].color : undefined });
+      const s = new Soldier({ kind: red ? 'red' : 'enemy', seed: (red ? 1 : 50) + i + (e ? e.id.charCodeAt(1) * 7 : 0), rifle: !(red && i === 0), near: 0.35, flag: red && i === 0, uniform: !red ? B.ENEMY_TYPES[type].color : undefined });
       s.root.scale.setScalar(3.1); s.root.position.set((i - (n - 1) / 2) * 2.1, 0, i === 0 ? 1 : -0.8); g.add(s.root); men.push(s);
     }
     if (!red) {

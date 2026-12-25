@@ -1,4 +1,4 @@
-# 长征 · 一个小兵的日记（v1.1）
+# 长征 · 一个小兵的日记（v2.0）
 
 在线试玩：https://liyucheng1997.github.io/291_game-long-march/
 
@@ -6,9 +6,11 @@
 
 ## 运行
 
-- 双击 `启动游戏.bat`（需要 Python），或执行 `python -m http.server 8765` 后打开 http://localhost:8765/
+- 双击 `启动游戏.bat`（需要 Python）：自动挑选可用端口并打开浏览器；也可以执行 `python serve.py`
 - Three.js 已放在 `vendor/`，**无需联网**；推荐 Chrome / Edge 桌面版，戴耳机
-- 调试：`?ch=3` 直接进入第 N 章（0–7）、`?nodiary=1` 跳过章首日记、`?viewer=1` 人物模型查看器、`?map=2` 行军地图；游戏中 `Shift+N` 跳过本章
+- 画质：标题页或暂停菜单里切换高 / 中 / 低；帧率不足时会自动降低渲染分辨率
+- 首次打开需要几秒生成模型，结果会缓存在浏览器里，之后明显更快
+- 调试：`?ch=3` 直接进入第 N 章（0–7）、`?nodiary=1` 跳过章首日记、`?viewer=faces`（或 `line` / `poses` / `folk` / `wtrees` / `whouse` / `wbig`）模型查看器、`?q=low` 指定画质、`?map=2` 行军地图；游戏中 `Shift+N` 跳过本章
 
 ## 操作
 
@@ -31,4 +33,17 @@ WASD 行走 · 鼠标转视角 · Shift 奔跑 · 空格跳跃 · E 互动（多
 
 ## 结构
 
-`index.html` + `css/style.css` + `js/`：`core.js` 渲染/后处理/天空/输入，`models.js` 程序化建模（人物骨骼动画、民居、船、飞机、植被），`world.js` 低多边形地形/水/草/天气，`fx.js` 粒子，`audio.js` 合成音效与五声音阶配乐，`actors.js` 相机/玩家/战友，`level.js` 关卡基类，`chapters/` 各章，`map.js` 行军地图。无构建步骤。
+所有模型、纹理、音效都由代码生成，没有外部素材，也没有构建步骤。
+
+| 文件 | 作用 |
+|---|---|
+| `core.js` | 渲染管线：HDR、多重采样、环境光遮蔽、体积光、辉光、调色；天空与环境光照、高度雾、输入 |
+| `bake.js` | 用 GPU 烘焙可平铺的地表与物件材质 |
+| `sdf.js` `body.js` | 距离场雕刻人体：五官、手脚、衣褶、绑腿、帽子与装备，三级细节 |
+| `soldier.js` `arms.js` | 蒙皮骨骼、步态、逆向运动学持枪、每位战友的脸；枪械模型 |
+| `kit.js` `props.js` `decals.js` | 通用材质与拼装器；民居、浮桥、城楼、窑洞、飞机等；标语与旗帜贴图 |
+| `world.js` `veg.js` | 分层地形、按深度着色的水面与倒影、草海、天气、雾带、烟柱；树木与岩石 |
+| `cache.js` | 把雕刻结果缓存到 IndexedDB |
+| `fx.js` `audio.js` | 火焰、烟尘、爆炸；合成音效与五声音阶配乐 |
+| `actors.js` `level.js` `chapters/` | 相机、玩家、战友；关卡基类；各章玩法 |
+| `map.js` `title.js` `viewer.js` | 行军地图；标题场景；模型查看器 |

@@ -1,8 +1,8 @@
 // 终章 · 吴起镇（1935年10月19日）
 import { THREE, setEnv, fbm, ridged, rng, clamp } from '../core.js';
 import { Level } from '../level.js';
-import { Terrain, farRing, grassField } from '../world.js';
-import { Soldier, VEG, vegMat, instanced, M, mesh, yaodong, flagPole, TEX } from '../models.js';
+import { Terrain, farRing, mountain, GrassRing, mistBank, plume, Motes } from '../world.js';
+import { Soldier, Forest, rocks, scatter, tuftGeo, yaodong, flagPole, archway, millstone, haystack, handcart, sack, fence, lantern, Kit } from '../models.js';
 import { UI, wait } from '../ui.js';
 import { Audio, Music } from '../audio.js';
 import { S } from '../state.js';
@@ -16,48 +16,44 @@ export function afterword() { return ''; }
 export default class Wuqi extends Level {
   build() {
     setEnv({
-      sky: { top: 0x4a86c8, horizon: 0xf0e0c0, bottom: 0xd8c8a0, sunColor: 0xfff4d0, sunSize: 1.0, clouds: 0.35, cloudColor: 0xffffff },
-      sunDir: [0.5, 0.7, -0.4], sunLight: 0xfff0d0, sunI: 2.4, hemiSky: 0xc8e0ff, hemiGround: 0x8a6a40, hemiI: 1.1,
-      fog: { color: 0xead8b0, near: 80, far: 500 }, exposure: 1.1,
-      grade: { sat: 1.1, contrast: 1.06, vignette: 0.3, tint: 0xfff4e0 }, bloom: { strength: 0.35, threshold: 0.8 },
+      sky: { top: 0x2c6cb8, horizon: 0xf0dcb4, bottom: 0xd8c8a0, sunColor: 0xffe4b0, sunSize: 1.0, glow: 0.75, clouds: 0.42, cloudColor: 0xffffff, cloudDark: 0xb8b0b0, cloudH: 0.8 },
+      sunDir: [0.62, 0.36, 0.34], sunLight: 0xffdca4, sunI: 4.0, hemiSky: 0xa8ccf8, hemiGround: 0x9a7444, hemiI: 0.25, env: 1.0,
+      fog: { color: 0xe0c89c, density: 0.0021, falloff: 0.012, base: 0, sun: 0.7, sunColor: 0xffd890 }, exposure: 1.12, rays: 0.5, smoke: 0xe8dcc4,
+      grade: { sat: 1.10, contrast: 1.12, vignette: 0.26, tint: 0xfffaf0, shadow: 0x060402 }, bloom: { strength: 0.26, threshold: 1.1 }, shadow: 46,
     });
     const R = rng(150);
     const h = this.h = (x, z) => {
-      const base = ridged(x * 0.012, z * 0.012) * 26 + fbm(x * 0.03, z * 0.03) * 6;
-      const valley = Math.exp(-(x * x) / 1400);
-      return base * (1 - valley * 0.85) + (1 - valley) * 6 - 4 + Math.max(0, -z - 40) * 0.05;
+      const base = ridged(x * 0.012, z * 0.012) * 26 + fbm(x * 0.03, z * 0.03) * 6, valley = Math.exp(-(x * x) / 1400);
+      let y = base * (1 - valley * 0.85) + (1 - valley) * 6 - 4 + Math.max(0, -z - 40) * 0.05;
+      const k = (1 - valley) * clamp((Math.abs(x) - 20) / 12, 0, 1), st = 2.6, f = y / st, i = Math.floor(f), t = f - i; y = y * (1 - k * 0.8) + (i + Math.pow(t, 5)) * st * k * 0.8; // 梯田
+      return y + (fbm(x * 0.5, z * 0.5, 2) - 0.5) * 0.14 - Math.exp(-((x - Math.sin(z * 0.05) * 1.6) ** 2) / 3) * 0.12;
     };
-    this.terrain = new Terrain({ size: 320, sizeZ: 360, seg: 170, cz: -40, height: h, color: (x, z, y, s) => {
-      if (s > 0.42) return 0xb08a58;
-      return fbm(x * 0.08, z * 0.08) > 0.5 ? 0xb8a060 : 0xa8944e;
-    } });
+    this.terrain = new Terrain({ size: 320, sizeZ: 360, seg: 380, cz: -40, height: h, layers: ['dry', 'loess', 'dirt', 'grass'], surf: (x, z, y, s) => { const n = fbm(x * 0.08, z * 0.08), d = Math.abs(x - Math.sin(z * 0.05) * 1.6), rd = clamp(1.7 - d / 1.7, 0, 1); return [s > 0.14 ? 0.05 : clamp(1.1 - rd, 0, 1) * (n > 0.36 ? 1 : 0.3), s > 0.14 ? 1.5 : 0.35 + (n < 0.4 ? 0.5 : 0) + rd, rd * 0.4, n > 0.66 && s < 0.1 ? 0.4 : 0]; } });
     this.add(this.terrain.mesh);
-    this.add(farRing({ inner: 170, outer: 1200, cz: -40, height: (x, z, r) => ridged(x * 0.005, z * 0.005) * 80 * Math.min(1, (r - 170) / 250), color: () => 0xa88a5a }));
+    this.add(farRing({ inner: 168, outer: 2400, segA: 340, segR: 90, cz: -40, height: (x, z, r) => { let y = mountain(x, z, 0.0042, 6) * 120 * Math.min(1, (r - 160) / 200) + 6; const f = y / 9, i = Math.floor(f); return y * 0.5 + (i + Math.pow(f - i, 4)) * 9 * 0.5; }, surf: (x, z, y, s) => s > 0.2 ? [0.1, 1.2, 0, 0] : [1, 0.5, 0, 0.12], layers: ['dry', 'loess', 'rock', 'grass'], forest: 0.05, scale: 0.8, bump: 1.1 }));
     // 山坡上的窑洞
-    for (const [x, z, r] of [[-22, -100, 0.6], [-30, -112, 0.5], [24, -104, -0.6], [30, -118, -0.7], [-16, -124, 0.3], [18, -130, -0.4]]) {
-      const y = h(x, z); const g = yaodong({ lit: false }); g.position.set(x, y, z); g.rotation.y = r; this.add(g);
-    }
-    const trees = [], grass = [];
-    for (let i = 0; i < 300; i++) { const x = -140 + R() * 280, z = -200 + R() * 280, y = h(x, z); if (Math.abs(x) < 8) continue; trees.push({ x, y: y - 0.2, z, s: 0.6 + R() * 0.5, ry: R() * 6 }); }
-    this.add(instanced(VEG.broadleaf(71, 0xb8a040), vegMat(), trees));
-    for (let i = 0; i < 3500; i++) { const x = -120 + R() * 240, z = -180 + R() * 260; grass.push({ x, y: h(x, z), z, s: 0.5 + R() * 0.6, ry: R() * 6 }); }
-    this.grass = grassField(grass, { color: 0xa8964a, tip: 0xd8c070, height: 0.55 }); this.add(this.grass);
+    for (const [x, z, r, n] of [[-21, -99, 0.75, 3], [-33, -84, 0.95, 2], [23, -103, -0.75, 3], [35, -88, -0.95, 2], [-17, -124, 0.35, 3], [18, -128, -0.4, 3], [0, -138, 0, 4]]) { const g = yaodong({ n, seed: Math.round(x + 50) }), y = h(x + Math.sin(r) * 2.5, z + Math.cos(r) * 2.5); g.position.set(x, y - 0.1, z); g.rotation.y = r; this.add(g); this.solidCircle(x, z, 3.5); if (n > 2) this.add(plume(x, y + 5, z - 1, { h: 22, w: 2.6, color: 0xb0a898, top: 0xd8d0c0, opacity: 0.4, lean: 0.4 })); }
+    // 秋树、谷垛与农具
+    const trees = [], tuft = [], rk = [];
+    for (let i = 0; i < 380; i++) { const x = -145 + R() * 290, z = -210 + R() * 300; if (Math.abs(x) < 9 || (Math.abs(x) < 42 && z < -76 && z > -145)) continue; if (R() < 0.62) trees.push({ x, y: h(x, z) - 0.12, z, s: 0.7 + R() * 0.55, ry: R() * 6 }); else rk.push({ x, y: h(x, z) - 0.1, z, s: 0.2 + R() * 0.6, ry: R() * 6 }); }
+    for (const [x, z, s] of [[-11, -70, 1.2], [12.5, -66, 1.1], [-13, -30, 1], [11, 10, 1], [-10, 34, 1.1], [14, 40, 0.9]]) trees.push({ x, y: h(x, z) - 0.12, z, s, ry: R() * 6 });
+    for (let i = 0; i < 900; i++) { const x = -70 + R() * 140, z = -140 + R() * 230; if (Math.abs(x) > 3) tuft.push({ x, y: h(x, z) - 0.04, z, s: 0.6 + R() * 0.7, ry: R() * 6 }); }
+    this.terrain.ground(trees, 2, 0.4); this.add(new Forest('broad', trees, { o: { kind: 'autumn' } }).group); this.add(rocks(rk, { c: 0xb09468, moss: 0 })); this.add(scatter(tuftGeo('dry', 1), tuft));
+    this.grass = new GrassRing(this.terrain, { mask: (x, z, y) => { const d = Math.abs(x - Math.sin(z * 0.05) * 1.6); return [clamp((d - 1.7) / 2, 0, 1) * (0.35 + fbm(x * 0.08, z * 0.08) * 0.9), 0.9, 1]; }, dry: [0.52, 0.40, 0.17], tip: [0.30, 0.27, 0.09], base: [0.10, 0.08, 0.03], height: 0.40 }); this.add(this.grass.group);
+    const put = (o, x, z, ry, r) => { o.position.set(x, h(x, z), z); o.rotation.y = ry; this.add(o); if (r) this.solidCircle(x, z, r); };
+    put(millstone(), -11, -94, 0.3, 1.3); put(haystack(1), 14, -96, 0, 1.5); put(haystack(2), 17, -93.5, 0, 1.5); put(haystack(3), -16.5, -88, 0, 1.5); put(handcart(), 9.5, -98, 1.2, 1); for (let i = 0; i < 7; i++) put(sack(1 + i % 4), 8 + (i % 4) * 0.7, -101 - Math.floor(i / 4) * 0.6, R() * 3); put(fence(7, 3), -22, -76, 0.2); put(fence(6, 4), 14, -77, -0.2);
+    const motes = new Motes({ count: 420, area: 14, height: 7, color: 0xffe0a0, size: 0.010, opacity: 0.55, drift: [0.7, -0.05, 0.2] }); this.add(motes.points); this.updaters.push((dt) => motes.update(dt));
     // 迎接的队伍与红旗
     this.welcome = [];
-    for (let i = 0; i < 14; i++) {
-      const x = (i % 2 ? 1 : -1) * (5 + R() * 6), z = -84 - Math.floor(i / 2) * 3;
-      const n = this.npc({ kind: i % 3 === 0 ? 'villager' : 'red', seed: 1200 + i, x, z, yaw: Math.PI, mode: 'wave', uniform: i % 3 ? 0x6a7660 : undefined, flag: i === 3 });
-      this.welcome.push(n);
+    for (let i = 0; i < 26; i++) {
+      const s = i % 2 ? 1 : -1, x = s * (3.4 + (i % 6 < 3 ? 0 : 1.7) + R() * 0.6), z = -72 - Math.floor(i / 2) * 1.75;
+      const n = this.npc({ kind: i % 5 === 1 ? 'woman' : i % 3 === 0 ? 'villager' : 'red', hat: i % 3 === 0 ? 'towel' : undefined, region: 'north', seed: 1200 + i, x, z, yaw: -s * 0.9, mode: i % 4 === 2 ? 'idle' : 'wave', uniform: i % 3 === 0 || i % 5 === 1 ? undefined : 0x6a7466, flag: i === 7 || i === 10 }); this.welcome.push(n);
+      if (i === 4 || i === 5) { const k = new Kit(i); k.lathe([[0, -0.16], [0.17, -0.16], [0.20, -0.08], [0.215, 0], [0.20, 0.08], [0.17, 0.16], [0, 0.16]], { c: 0xa81812, r: 0.35, f: (a, b) => Math.abs(b) > 0.155 ? [1.4, 9, 9] : 1 }, 0, 0, 0, Math.PI / 2, 0, 0); const d = k.mesh(); d.position.set(0, -0.12, 0.27); n.s.chest.add(d); }
     }
     this.flags = [];
-    for (const x of [-9, 9, -12, 12]) { const f = flagPole(6); f.position.set(x, h(x, -78), -78); this.add(f); this.flags.push(f); }
-    // 吴起镇牌楼
-    const gate = new THREE.Group(); gate.position.set(0, h(0, -92), -92);
-    for (const x of [-4, 4]) gate.add(mesh(new THREE.BoxGeometry(0.7, 6, 0.7), M(0x8a2a1a), x, 3, 0));
-    gate.add(mesh(new THREE.BoxGeometry(10, 0.8, 0.9), M(0x8a2a1a), 0, 6, 0));
-    gate.add(mesh(new THREE.BoxGeometry(11.2, 0.3, 1.4), M(0x3a2e28), 0, 6.6, 0));
-    this.add(gate);
-    this.spawnPlayer(0, 60, Math.PI);
+    for (const x of [-8, 8, -11.5, 11.5]) { const f = flagPole(7.5, false, 1.5); f.position.set(x, h(x, -78), -78); f.rotation.y = 0.4; this.add(f); this.flags.push(f); }
+    const gate = archway('吴起镇', { w: 8.4 }); gate.position.set(0, h(0, -92), -92); this.add(gate); this.solidCircle(-4.2, -92, 0.6); this.solidCircle(4.2, -92, 0.6); for (const x of [-2.6, 2.6]) { const l = lantern(); l.position.set(x, h(0, -92) + 3.3, -92); l.scale.setScalar(1.3); this.add(l); }
+    this.spawnPlayer(0, 60, Math.PI); this.rig.pitch = 0.10;
     this.spawnSquad();
     this.squadSpeed = 0.9;
     this.checkpoint(true);
@@ -85,7 +81,7 @@ export default class Wuqi extends Level {
     await UI.say('石根', '到了。……娘，我们到了。', 3.5);
     this.complete();
   }
-  tick(dt) { this.grass.userData.uni.uTime.value = this.t; this.flags.forEach(f => f.userData.update(this.t)); }
+  tick(dt) { this.flags.forEach(f => f.userData.update(this.t)); }
 }
 
 /** 结局：日记 + 统计 */

@@ -2,14 +2,19 @@
 import { THREE, camera, input, clamp, damp, angDamp, lerp } from './core.js';
 import { Soldier } from './models.js';
 import { Audio } from './audio.js';
+/* 每位战友的装备 */
+export const KIT = {
+  zhou: { gear: { pack: 1, satchel: 1 }, scale: 1.0 }, liu: { gear: { rice: 1, satchel: 1 }, scale: 1.05, width: 1.0, rifle: false }, chen: { gear: { bugle: 1, satchel: 1 }, rifle: false },
+  huang: { gear: { pack: 1, satchel: 1, rice: 1 }, scale: 1.02, width: 0.90 }, zhao: { gear: { bandolier: 1, pack: 1, nades: 1 }, gun: 'zb26', scale: 1.07, width: 1.02 }, he: { gear: { pack: 1, bandolier: 1, douli: 1 }, scale: 0.99 },
+};
 import { FX } from './fx.js';
 
 /* ---------------- 第三人称相机 ---------------- */
 export class CameraRig {
   constructor(level) {
-    this.level = level; this.yaw = 0; this.pitch = 0.36; this.dist = 5.2; this.distT = 5.2; this.height = 1.55;
+    this.level = level; this.yaw = 0; this.pitch = 0.24; this.dist = 4.3; this.distT = 4.3; this.height = 1.48;
     this.target = new THREE.Vector3(); this.shakeAmt = 0; this.auto = true; this.idleT = 0; this.minDist = 2.2; this.maxDist = 9;
-    this.side = 0.45; this.mode = 'follow'; this.fixed = null; this.pos = new THREE.Vector3();
+    this.side = 0.55; this.mode = 'follow'; this.fixed = null; this.pos = new THREE.Vector3();
     this.lookOffset = new THREE.Vector3();
   }
   shake(a) { this.shakeAmt = Math.min(1.5, this.shakeAmt + a); }
@@ -39,7 +44,7 @@ export class CameraRig {
     // 地形避让
     for (let i = 0; i < 4; i++) {
       const g = this.level.camGround(cam.x, cam.z);
-      if (cam.y < g + 0.5) cam.y = g + 0.5; else break;
+      if (cam.y < g + 0.35) cam.y = g + 0.35; else break;
     }
     const mid = this.level.camGround((cam.x + this.target.x) / 2, (cam.z + this.target.z) / 2);
     if (mid + 0.4 > (cam.y + this.target.y) / 2) cam.y += (mid + 0.4 - (cam.y + this.target.y) / 2) * 2;
@@ -59,7 +64,7 @@ export class CameraRig {
 export class Player {
   constructor(level, o = {}) {
     this.level = level;
-    this.s = new Soldier({ kind: 'red', seed: 7, uniform: 0x5f6b6c, skin: 0xc79670, douli: true, ...o.model });
+    this.s = new Soldier({ kind: 'red', seed: 7, uniform: 0x5b696d, face: 'shigen', scale: 1.0, near: 3, gear: { pack: 1, rice: 1, douli: 1 }, ...o.model });
     this.root = this.s.root;
     level.group.add(this.root);
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.yaw = 0;
@@ -164,7 +169,7 @@ export class Squad {
   constructor(level, members) {
     this.level = level; this.trail = []; this.list = [];
     members.forEach((m, i) => {
-      const s = new Soldier({ kind: 'red', seed: m.seed, uniform: m.uniform, scale: m.scale, flag: false });
+      const s = new Soldier({ kind: 'red', seed: m.seed, uniform: m.uniform, face: m.id, near: 2, ...KIT[m.id], ...(m.scale ? { scale: m.scale + 0.04 } : {}) });
       level.group.add(s.root);
       this.list.push({ m, s, i, pos: new THREE.Vector3(), yaw: 0, speed: 0, hp: m.hp ?? 100, state: 'follow', dead: false, down: false, downT: 0, tag: '', extra: {} });
     });
@@ -236,7 +241,7 @@ export class Squad {
       f.s.update(dt, f.speed, f.forceMode || mode);
       f.s.root.position.copy(f.pos); f.s.root.rotation.y = f.yaw;
     }
-    for (const f of this.list) { const d = camera.position.distanceTo(f.pos) ; f.s.root.visible = d > 1.3; }
+    for (const f of this.list) { const d = camera.position.distanceTo(f.pos) ; f.s.root.visible = d > 2.1; }
   }
   hudList() { return this.list.map(f => ({ name: f.m.name, hp: f.hp, dead: f.dead, down: f.state === 'down' || f.state === 'stuck', tag: f.tag })); }
 }
